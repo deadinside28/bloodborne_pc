@@ -33,7 +33,9 @@ needed_dirs() {
 } > packaging/runtime-paths.nix
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-(cd "$work" && nix bundle --impure --bundler github:ralismark/nix-appimage \
+# Pin to 6cdc3f8 (right before 3f60392/a75cdc5, where the overlay fallback on SteamOS hosts
+# without /nix/store bind-mounted appdir/nix onto mountroot/nix/store instead of mountroot/nix).
+(cd "$work" && nix bundle --impure --bundler github:ralismark/nix-appimage/6cdc3f8faa6e37ba2c5d745803b16125688b6b88 \
     --expr "import $root/packaging {}")
 mkdir -p dist
 install -m755 "$work/bbport.AppImage" dist/Bloodborne-bbport-x86_64.AppImage
