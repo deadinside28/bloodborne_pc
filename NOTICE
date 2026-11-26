@@ -2,21 +2,24 @@ bbport — a native PC port of Bloodborne (CUSA03173, 1.09)
 https://github.com/deadinside28/bloodborne_pc
 
 Copyright 2026 bbport contributors (the authors of this repository's commits and merged pull
-requests). Licensed under the GNU General Public License, version 2 or (at your option) any later
-version: see LICENSE. No game code or data is part of this project.
+requests). Licensed under the GNU General Public License, version 3 or (at your option) any later
+version (GPL-3.0-or-later), with additional terms under GPLv3 sections 7(b) and 7(e) and a Mod
+Exception for original bbport code: see LICENSE and ADDITIONAL_TERMS.md.
+No game code or data is part of this project.
 
 Files of this project carry, in their first lines,
     SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-    SPDX-License-Identifier: GPL-2.0-or-later
-(or the license and copyright holders of the code they came from). The GPL requires these notices
-to be kept intact in copies and in works based on them (GPL-2.0, sections 1 and 2): if you reuse
-bbport's code — the runtime in src/, the GPU layer in gpu/, the scripts, the launchers — keep
-them, keep this file, and say in your own documentation that the code comes from bbport, with a
-link to the repository above. Code reused from a fork of bbport is bbport's code too.
+    SPDX-License-Identifier: GPL-3.0-or-later
+(or `GPL-2.0-or-later` / the license and copyright holders of the upstream code they came from).
+The GPL and ADDITIONAL_TERMS.md require these notices to be kept intact in copies and in works
+based on them: if you reuse bbport's code — the runtime in src/, the GPU layer in gpu/, the
+scripts, the launchers — keep them, keep this file and ADDITIONAL_TERMS.md, and keep the required
+attribution in your own documentation with a link to the repository above. Code reused from a
+fork of bbport is bbport's code too.
 
-The v2 shader translator (gpu/shader/v2) is original bbport code under GPL-2.0-or-later. It uses
-bbport's own GCN ISA table (gpu/gcn/isa_table.inc); no Mesa ACO tables are copied, so no MIT
-notice is added for it.
+The v2 shader translator (gpu/shader/v2) is original bbport code under GPL-3.0-or-later (with
+ADDITIONAL_TERMS.md). It uses bbport's own GCN ISA table (gpu/gcn/isa_table.inc); no Mesa ACO
+tables are copied, so no MIT notice is added for it.
 
 Code bbport is built on, with its own notices kept in its files:
 

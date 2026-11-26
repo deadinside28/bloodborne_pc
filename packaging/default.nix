@@ -16,7 +16,7 @@ let
     ++ lib.optional fsr411 "fsr4_411";
   # Only what the package needs (the tree also holds builds, profiles and captures).
   wanted = [
-    "run.sh" "VERSION" "LICENSE" "NOTICE" "shader_recipes.bin" "image_shapes.txt" "out" "out/bb-probe" "out/bb-gpu-capabilities" "out/gpu" "out/gpu/libbbgpu.so" "tools"
+    "run.sh" "VERSION" "LICENSE" "ADDITIONAL_TERMS.md" "NOTICE" "shader_recipes.bin" "image_shapes.txt" "out" "out/bb-probe" "out/bb-gpu-capabilities" "out/gpu" "out/gpu/libbbgpu.so" "tools"
   ] ++ assetDirs;
   # DLSS (a build with DLSS_SDK_ROOT): the bridge, NVIDIA's runtime library and its license, as
   # NVIDIA's RTX SDK license allows in an application. Without them the launcher lets the player
@@ -169,7 +169,7 @@ pkgs.stdenv.mkDerivation {
     runHook preInstall
     d=$out/share/bbport
     mkdir -p $d/bin $out/bin
-    cp run.sh VERSION LICENSE NOTICE $d/
+    cp run.sh VERSION LICENSE ADDITIONAL_TERMS.md NOTICE $d/
     # The recorded game's shader recipes (gpu/render/shader_rebuild.h; no game code in them).
     if [ -f shader_recipes.bin ]; then cp shader_recipes.bin $d/; fi
     if [ -f image_shapes.txt ]; then cp image_shapes.txt $d/; fi

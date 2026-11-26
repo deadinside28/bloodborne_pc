@@ -515,10 +515,13 @@ Tests: `bash build.sh --test`, `python3 -m unittest discover -s tests`, and
 
 ## Credits and licenses
 
-bbport is licensed under the **GNU GPL v2 or later** ([LICENSE](LICENSE)) — it contains code
-from shadPS4 (GPL-2.0-or-later). Reusing bbport's code: keep its copyright and license notices
-(`SPDX-FileCopyrightText: Copyright 2026 bbport contributors` at the top of its files) and
-[NOTICE](NOTICE), and say where the code comes from, with a link to this repository. Third-party components keep their licenses:
+bbport is licensed under the **GNU GPL v3 or later** ([LICENSE](LICENSE)) with additional terms
+under GPLv3 sections 7(b) and 7(e) and a Mod Exception ([ADDITIONAL_TERMS.md](ADDITIONAL_TERMS.md)).
+Upstream `GPL-2.0-or-later` code (such as shadPS4 and BBSC) is redistributed under GPLv3+ as
+permitted by its `-or-later` clause. Reusing bbport's code: keep its copyright and license notices
+(`SPDX-FileCopyrightText: Copyright 2026 bbport contributors` at the top of its files),
+[NOTICE](NOTICE) and [ADDITIONAL_TERMS.md](ADDITIONAL_TERMS.md), and keep the required attribution
+with a link to this repository. Third-party components keep their licenses:
 [shadPS4](https://github.com/shadps4-emu/shadPS4) (GPL-2.0+: the renderer and shader translator were derived from it and rewritten; the online module keeps its network and NP code),
 [sirit](https://github.com/shadps4-emu/sirit), [half](https://half.sourceforge.net/),
 [FSR-Vulkan](https://github.com/FireBurn/FSR-Vulkan) by FireBurn (MIT; FSR 3.1 on Vulkan and the

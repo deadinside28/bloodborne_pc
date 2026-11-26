@@ -128,7 +128,7 @@ mkdir -p "$stage/scripts/bbsc_gameserver"
 cp scripts/bbsc_gameserver/*.py scripts/bbsc_gameserver/*.xml scripts/bbsc_gameserver/*.txt \
    scripts/bbsc_gameserver/LICENSE* scripts/bbsc_gameserver/README.md "$stage/scripts/bbsc_gameserver/"
 cp -r patches "$stage/"
-cp run.py LICENSE NOTICE VERSION "$stage/"
+cp run.py LICENSE ADDITIONAL_TERMS.md NOTICE VERSION "$stage/"
 # Shader recipes (docs/shader_recipes.md): no game code in it, only what each compile read.
 [[ -f shader_recipes.bin ]] && cp shader_recipes.bin "$stage/"
 # Image shapes (gpu/textures/image_spares.h): sizes and formats of the game's textures.
