@@ -551,7 +551,7 @@ private:
                                        const Shader::Info& stage, u32 stage_index);
     void V2ReplayStage(DrawBindingContext& ctx, const Shader::Info& stage, u32 stage_index,
                        u32& write_index, bool& uses_dma, bool uses_flat = true);
-    bool TransitSampled(VideoCore::Image& image, const VideoCore::TextureCache::ImageDesc& desc,
+    bool TransitSampled(VideoCore::Image& image, const VideoCore::SubresourceRange& range,
                         const VideoCore::Image::Binding& binding, bool is_storage);
     void CaptureSceneCameraConstants(const GraphicsPipeline& pipeline);
     [[nodiscard]] bool V2MotionWanted() const;

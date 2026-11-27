@@ -58,7 +58,7 @@ static inline BbEnvReadyMode bb_env_ready_mode(void) {
     if (strcmp(value, "0") == 0 || strcmp(value, "off") == 0 || strcmp(value, "false") == 0) {
         return BB_ENV_READY_OFF;
     }
-    if (value[0] == '1') {
+    if (value[0] == '1' || strcmp(value, "on") == 0 || strcmp(value, "true") == 0) {
         return BB_ENV_READY_ON;
     }
     if (strcmp(value, "verify") == 0) {

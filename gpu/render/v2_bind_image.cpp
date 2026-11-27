@@ -1541,7 +1541,8 @@ void Rasterizer::BindV2Descriptors(const Pipeline& pipeline, const Shader::Info&
                         scene_targets->sampled_access = false;
                     }
                 } else {
-                    ctx.needs_barrier |= TransitSampled(image, *desc, image.binding, storage);
+                    ctx.needs_barrier |=
+                        TransitSampled(image, resolved_view_info->range, image.binding, storage);
                 }
                 image.usage.texture |= !storage;
                 image.usage.storage |= storage;

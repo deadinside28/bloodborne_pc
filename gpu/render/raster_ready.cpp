@@ -1115,7 +1115,7 @@ u32 Rasterizer::PublishReadyResources() {
                             sampled_compatible ? cur_layout
                                                : vk::ImageLayout::eDepthStencilReadOnlyOptimal};
                 }
-                TransitSampled(image, desc_entry.desc, image.binding, false);
+                TransitSampled(image, resolved_view_info->range, image.binding, false);
                 return {resolved_vk_view, image.backing ? image.backing->state.layout
                                                         : vk::ImageLayout::eUndefined};
             },

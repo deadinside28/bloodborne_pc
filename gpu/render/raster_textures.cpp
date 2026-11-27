@@ -71,7 +71,7 @@ Rasterizer::ImageDescCacheEntry& Rasterizer::CachedImageDescEntry(const Gcn::Ima
 }
 
 bool Rasterizer::TransitSampled(VideoCore::Image& image,
-                                const VideoCore::TextureCache::ImageDesc& desc,
+                                const VideoCore::SubresourceRange& range,
                                 const VideoCore::Image::Binding& binding, bool is_storage) {
     // Also a storage image of this draw (its own descriptor) or a render target (a feedback
     // loop): the whole image in the general or feedback loop layout. Depth images are never
@@ -86,6 +86,16 @@ bool Rasterizer::TransitSampled(VideoCore::Image& image,
                                vk::PipelineStageFlagBits2::eAllCommands,
                                vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite);
     }
+    const u32 first_level = std::min(range.base.level, image.info.resources.levels);
+    const u32 first_layer = std::min(range.base.layer, image.info.resources.layers);
+    const VideoCore::SubresourceRange clamped{
+        {first_level, first_layer},
+        {std::min(range.extent.levels, image.info.resources.levels - first_level),
+         std::min(range.extent.layers, image.info.resources.layers - first_layer)},
+    };
+    if (clamped.extent.levels == 0 || clamped.extent.layers == 0) {
+        return false;
+    }
     // The native image as it is (SceneTargets::sampled_access).
     scene_targets->sampled_access = true;
     bool result;
@@ -93,13 +103,13 @@ bool Rasterizer::TransitSampled(VideoCore::Image& image,
         result = runtime.Transit(&image, vk::ImageLayout::eGeneral,
                                  vk::PipelineStageFlagBits2::eAllCommands,
                                  vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite,
-                                 desc.view_info.range);
+                                 clamped);
     } else {
         result = runtime.Transit(&image,
                                  image.info.props.is_depth ? vk::ImageLayout::eDepthStencilReadOnlyOptimal
                                                            : vk::ImageLayout::eShaderReadOnlyOptimal,
                                  vk::PipelineStageFlagBits2::eAllCommands,
-                                 vk::AccessFlagBits2::eShaderRead, desc.view_info.range);
+                                 vk::AccessFlagBits2::eShaderRead, clamped);
     }
     scene_targets->sampled_access = false;
     return result;
@@ -489,7 +499,7 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
                     continue;
                 }
             }
-            barrier |= TransitSampled(image, desc, binding, is_storage);
+            barrier |= TransitSampled(image, image_view.info.range, binding, is_storage);
             image.usage.storage |= is_storage;
             image.usage.texture |= !is_storage;
             if (FrameCapture::Active()) {
