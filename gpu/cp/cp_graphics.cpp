@@ -30,8 +30,11 @@
 #include "cp/cp_packets.h"
 #include "cp/cp_tasks.h"
 #include "cp/pm4_selftest.h"
+#include "memory/chunk_epoch.h"
 #include "platform/interrupts.h"
 #include "platform/videoout/videoout.h"
+#include "render/rasterizer.h"
+#include "render/v2_ready_ce_ring.h"
 #include "render/vk_draw_pipe.h"
 #include "render/vk_draw_prep.h"
 #include "buffers/buffer_cache.h"
@@ -1296,14 +1299,19 @@ CommandProcessor::Status CommandProcessor::RunConstantEngine(Work& work) {
             // Earlier draws on the recording thread may still read constants here: only those
             // reading these bytes are waited for.
             if (rasterizer) {
+                rasterizer->NoteConstRamDump();
+                rasterizer->NoteReadyCeDump(address, bytes);
                 rasterizer->WaitForPendingReads(address, bytes);
             }
             WatchCommandWrite("DumpConstRam", address, bytes, from);
             BbFreeCheck::Check(address, bytes, from, BbFreeCheck::ConstRam);
             std::memcpy(reinterpret_cast<void*>(address), from, bytes);
+            BbMem::ChunkEpoch::Bump(address, bytes);
             // The caches hear of it (in order, on the recording thread).
             if (rasterizer) {
+                rasterizer->NoteStreamWrite(address, bytes);
                 rasterizer->NoteCommandWriteInOrder(address, from, bytes);
+                Vulkan::V2ReadyCeRing::RecordDump(address, from, static_cast<u32>(bytes));
             }
             break;
         }

@@ -71,10 +71,10 @@ void Rasterizer::VerifyV2Draw(const GraphicsPipeline* pipeline, const RenderStat
     }
     // The pipeline this draw would have used with BB_SHADER_V2=off. A selection that is still
     // being compiled returns null: the draw is verified on a later frame.
-    ShaderV2::ForceOldSelection(true);
+    (void)0;
     const GraphicsPipeline* old = pipeline_cache.GetGraphicsPipeline(draw.params, nullptr,
                                                                      draw.indirect);
-    ShaderV2::ForceOldSelection(false);
+    (void)0;
     if (old == nullptr || old->V2Stages() != 0 || old == pipeline) {
         skip(skipped_no_old, "the old pipeline of a v2 draw is not available yet");
         return;

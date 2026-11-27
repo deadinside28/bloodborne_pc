@@ -16,7 +16,7 @@
 #include <string>
 #include <filesystem>
 #include "render/raster_internal.h"
-#include <vk_mem_alloc.h>
+#include "render/v2_table.h"
 
 
 namespace Vulkan {
@@ -567,8 +567,28 @@ void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
             }
         }
     }
-    pipeline->BindResources(draw_bindings.set_writes, draw_bindings.push_data, {draw_bindings.image_infos.data(), draw_bindings.image_infos.size()},
-                            {draw_bindings.buffer_infos.data(), draw_bindings.buffer_infos.size()});
+    if (pipeline->UsesReady()) {
+        RecordReadyBindings(*pipeline, draw_bindings);
+    } else {
+        u32 table_row = ~0u;
+        if (pipeline->UsesTable()) {
+            std::array<V2Table::Entry, Shader::AbiV2::TableEntries> entries{};
+            for (u32 i = 0; i < entries.size(); ++i) {
+                entries[i].address = draw_bindings.table_address[i];
+                entries[i].size = draw_bindings.table_size[i];
+            }
+            table_row = V2Table::WriteRow(draw_bindings.push_data, entries);
+            draw_bindings.table_row = table_row;
+        }
+        pipeline->BindResources(draw_bindings.set_writes, draw_bindings.push_data,
+                                {draw_bindings.image_infos.data(), draw_bindings.image_infos.size()},
+                                {draw_bindings.buffer_infos.data(), draw_bindings.buffer_infos.size()},
+                                {draw_bindings.constant_table_infos.data(),
+                                 draw_bindings.constant_table_infos.size()},
+                                pipeline->HasModPush() ? &draw_bindings.mod_push : nullptr,
+                                pipeline->HasBindless() ? &draw_bindings.bindless_push : nullptr,
+                                table_row);
+    }
 
     const vk::Pipeline handle = pipeline->Handle();
     const u32 dim_x = kept_groups ? kept_groups : cs_program.dim_x;
@@ -645,8 +665,28 @@ void Rasterizer::DispatchIndirectRecord(const ComputePipeline* pipeline, VAddr a
         }
         std::tie(args, args_offset) = indirect_guard->CheckArgs(*buffer, base);
     }
-    pipeline->BindResources(draw_bindings.set_writes, draw_bindings.push_data, {draw_bindings.image_infos.data(), draw_bindings.image_infos.size()},
-                            {draw_bindings.buffer_infos.data(), draw_bindings.buffer_infos.size()});
+    if (pipeline->UsesReady()) {
+        RecordReadyBindings(*pipeline, draw_bindings);
+    } else {
+        u32 table_row = ~0u;
+        if (pipeline->UsesTable()) {
+            std::array<V2Table::Entry, Shader::AbiV2::TableEntries> entries{};
+            for (u32 i = 0; i < entries.size(); ++i) {
+                entries[i].address = draw_bindings.table_address[i];
+                entries[i].size = draw_bindings.table_size[i];
+            }
+            table_row = V2Table::WriteRow(draw_bindings.push_data, entries);
+            draw_bindings.table_row = table_row;
+        }
+        pipeline->BindResources(draw_bindings.set_writes, draw_bindings.push_data,
+                                {draw_bindings.image_infos.data(), draw_bindings.image_infos.size()},
+                                {draw_bindings.buffer_infos.data(), draw_bindings.buffer_infos.size()},
+                                {draw_bindings.constant_table_infos.data(),
+                                 draw_bindings.constant_table_infos.size()},
+                                pipeline->HasModPush() ? &draw_bindings.mod_push : nullptr,
+                                pipeline->HasBindless() ? &draw_bindings.bindless_push : nullptr,
+                                table_row);
+    }
 
     const vk::Pipeline handle = pipeline->Handle();
     const vk::Buffer raw_args = buffer->Handle();

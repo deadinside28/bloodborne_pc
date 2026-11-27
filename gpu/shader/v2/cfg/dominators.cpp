@@ -165,20 +165,5 @@ bool Dominators::Dominates(u32 a, u32 b) const {
     return b == a;
 }
 
-bool Dominators::PostDominates(u32 a, u32 b) const {
-    if (a >= pd.size() || b >= pd.size()) {
-        return false;
-    }
-    if (a == b) {
-        return true;
-    }
-    if (pd[b] == NoBlock || pd_depth[b] < pd_depth[a]) {
-        return false;
-    }
-    while (b != a && b != NoBlock && pd_depth[b] > pd_depth[a]) {
-        b = pd[b];
-    }
-    return b == a;
-}
 
 } // namespace GcnV2::Cfg

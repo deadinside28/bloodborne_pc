@@ -8,6 +8,7 @@
 #define BB_ENV_H
 
 #include <stdlib.h>
+#include <string.h>
 
 /// The variable's text, or NULL when it is not set.
 static inline const char* bb_env(const char* name) {
@@ -24,6 +25,52 @@ static inline int bb_env_on(const char* name) {
 static inline int bb_env_off(const char* name) {
     const char* value = getenv(name);
     return value && value[0] == '0';
+}
+
+/// BB_SHADER_V2 with its default applied: unset or empty is "on" (the v2 translator draws);
+/// "0" and "off" select "off"; any other value is returned as it is.
+static inline const char* bb_shader_v2_mode(void) {
+    const char* value = bb_env("BB_SHADER_V2");
+    if (!value || !value[0]) {
+        return "on";
+    }
+    if (strcmp(value, "0") == 0 || strcmp(value, "off") == 0) {
+        return "off";
+    }
+    return value;
+}
+
+/// BB_V2_READY's value, as the Ready code reads it. Default ON (`BB_ENV_READY_ON`) when unset;
+/// `0`/`off`/`false` disables it; `verify`, `measure`, `full` keep their meanings.
+typedef enum BbEnvReadyMode {
+    BB_ENV_READY_OFF = 0,
+    BB_ENV_READY_ON,
+    BB_ENV_READY_VERIFY,
+    BB_ENV_READY_MEASURE,
+    BB_ENV_READY_FULL,
+} BbEnvReadyMode;
+
+static inline BbEnvReadyMode bb_env_ready_mode(void) {
+    const char* value = bb_env("BB_V2_READY");
+    if (!value || !value[0]) {
+        return BB_ENV_READY_ON;
+    }
+    if (strcmp(value, "0") == 0 || strcmp(value, "off") == 0 || strcmp(value, "false") == 0) {
+        return BB_ENV_READY_OFF;
+    }
+    if (value[0] == '1') {
+        return BB_ENV_READY_ON;
+    }
+    if (strcmp(value, "verify") == 0) {
+        return BB_ENV_READY_VERIFY;
+    }
+    if (strcmp(value, "measure") == 0) {
+        return BB_ENV_READY_MEASURE;
+    }
+    if (strcmp(value, "full") == 0) {
+        return BB_ENV_READY_FULL;
+    }
+    return BB_ENV_READY_OFF;
 }
 
 /// The variable as a number (decimal, or hex after 0x), or `fallback` when it is not set or empty.

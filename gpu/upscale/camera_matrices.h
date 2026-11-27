@@ -35,6 +35,18 @@ inline Affine MultiplyAffine(const Affine& a, const Affine& b) {
     return out;
 }
 
+/// Inverse of a rigid 3x4 affine matrix (rows [R | t], R orthonormal): [R^T | -R^T * t].
+inline Affine InverseAffine(const Affine& a) {
+    Affine out{};
+    for (int r = 0; r < 3; ++r) {
+        out[r * 4 + 0] = a[0 * 4 + r];
+        out[r * 4 + 1] = a[1 * 4 + r];
+        out[r * 4 + 2] = a[2 * 4 + r];
+        out[r * 4 + 3] = -(out[r * 4 + 0] * a[3] + out[r * 4 + 1] * a[7] + out[r * 4 + 2] * a[11]);
+    }
+    return out;
+}
+
 /// a * b for 4x4 row-major matrices.
 inline Matrix4 Multiply(const Matrix4& a, const Matrix4& b) {
     Matrix4 out{};

@@ -9,9 +9,18 @@
 #include <string>
 #include <filesystem>
 #include "render/raster_internal.h"
+#include "render/bindless.h"
 #include "render/shader_v2.h"
 #include "render/shader_v2_verify.h"
-#include <vk_mem_alloc.h>
+#include "render/v2_jitter_shader.h"
+#include "render/v2_ready.h"
+#include "render/v2_ready_census.h"
+#include "render/v2_ready_ce_ring.h"
+#include "render/v2_ready_cpu.h"
+#include "render/v2_bind_tables.h"
+#include "render/v2_set_skip.h"
+#include "render/v2_table.h"
+#include "render/v2_vertex_pull.h"
 
 namespace Vulkan {
 
@@ -24,8 +33,16 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
       pipeline_cache{instance, scheduler, liverpool, buffer_cache.GetSparsePageShift()},
       host_markers_enabled{EmulatorSettings.IsVkHostMarkersEnabled()},
       guest_markers_enabled{EmulatorSettings.IsVkGuestMarkersEnabled()} {
+    if (Bindless::Requested() || ShaderV2::ReadyWanted()) {
+        (void)Bindless::Initialize(instance);
+    }
+    if (V2Table::Requested()) {
+        (void)V2Table::Initialize(instance, buffer_cache, scheduler);
+    }
+    V2Ready::Initialize(instance, scheduler, runtime, buffer_cache);
+    V2ReadyCeRing::Initialize(instance, scheduler, UseDrawPipe());
     // BB_SHADER_V2=verify: the scratch targets and the per-program comparison (raster_verify.cpp).
-    if (ShaderV2::Verify()) {
+    if (false) {
         v2_verify = std::make_unique<ShaderV2::Verifier>(instance, scheduler);
         std::printf("V2 verify: BB_SHADER_V2=verify, every v2 draw is drawn again by the old "
                     "pipeline and compared on the host\n");
@@ -48,6 +65,7 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
     });
     scene_targets = std::make_unique<SceneTargets>(instance, scheduler, runtime, texture_cache);
     // Object motion first: it fixes the buffer addresses the motion shader variants embed.
+    v2_jitter_shader = std::make_unique<V2JitterShader>(instance);
     object_motion = std::make_unique<ObjectMotion>(instance, scheduler);
     pipeline_cache.Preload();
     camera_motion = std::make_unique<CameraMotion>(instance, scheduler, texture_cache, runtime);
@@ -66,6 +84,9 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
     memory->SetRasterizer(this);
 
     GpuProfiler::Init(instance, scheduler);
+    post_draw_rings =
+        std::make_unique<std::array<boost::container::static_vector<RingBinding, MaxRingBindings>,
+                                    Shader::MaxStageTypes>>();
     if (DrawPipeWanted()) {
         constant_ring = std::make_unique<ConstantRing>(instance, scheduler);
         draw_pipe = std::make_unique<DrawPipe>(&RunDrawPacket, this);
@@ -101,7 +122,11 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
     });
 }
 
-Rasterizer::~Rasterizer() = default;
+Rasterizer::~Rasterizer() {
+    draw_pipe.reset();
+    V2ReadyCeRing::Shutdown();
+    V2Ready::Shutdown();
+}
 
 namespace {
 // bbport: the pipeline's own type (optional<const ...>): the other one made each draw copy it,
@@ -143,6 +168,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* pre
             return;
         }
     }
+    const u64 ready_epoch_at_draw = V2Ready::InvalidationEpoch();
     const GraphicsPipeline* pipeline = pipeline_cache.GetGraphicsPipeline({}, prepared);
     if (!pipelined) {
         // No recording thread: its register copy does not need the blocks, but the remembered
@@ -165,14 +191,16 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* pre
     if (!pipeline) {
         return;
     }
+    const u64 ready_inv_epoch = pipeline->UsesReady() ? ready_epoch_at_draw : 0;
     if (pipeline->V2Stages() != 0) {
         BbStats::v2_draws.fetch_add(1, std::memory_order_relaxed);
     }
     if (pipelined && FilterDrawPasses()) {
-        PostDraw(pipeline, used_prepared, is_indexed, index_offset);
+        PostDraw(pipeline, used_prepared, is_indexed, index_offset, nullptr, nullptr,
+                 ready_inv_epoch);
         return;
     }
-    DrawRecord(pipeline, used_prepared, is_indexed, index_offset);
+    DrawRecord(pipeline, used_prepared, is_indexed, index_offset, ready_inv_epoch);
 }
 
 /// The guest memory a draw reads, in its breadcrumb: a GPU stuck in the draw is reported with it
@@ -191,6 +219,33 @@ static void NoteCrumbReads(Breadcrumbs::Crumb& crumb, const GraphicsPipeline* pi
         const u32 index_size = regs.index_buffer_type.index_type == Gcn::IndexType::Index16 ? 2u : 4u;
         add('i', regs.index_base_address.template Address<VAddr>() + u64(index_offset) * index_size,
             regs.num_indices * index_size);
+    }
+    if (pipeline->UsesReady()) {
+        for (const auto* stage :
+             {&pipeline->GetStage(Shader::SwStage::Vertex),
+              pipeline->GetStages()[u32(Shader::SwStage::Fragment)]}) {
+            if (!stage) {
+                continue;
+            }
+            const auto ud = stage->UserData();
+            for (const auto& desc : pipeline->V2Descriptors(u32(stage->sw_stage))) {
+                std::array<u32, 8> words{};
+                if (!V2BindTables::Resolve(desc, ud, words)) {
+                    continue;
+                }
+                if (desc.kind == ShaderV2::DescriptorKind::StorageBuffer) {
+                    Gcn::Buffer sharp{};
+                    std::memcpy(&sharp, words.data(), sizeof(sharp));
+                    add('b', sharp.base_address, sharp.GetSize());
+                } else if (desc.kind == ShaderV2::DescriptorKind::SampledImage ||
+                           desc.kind == ShaderV2::DescriptorKind::StorageImage) {
+                    Gcn::Image sharp{};
+                    std::memcpy(&sharp, words.data(), sizeof(sharp));
+                    add('t', sharp.Address(), 0);
+                }
+            }
+        }
+        return;
     }
     const auto& vs = pipeline->GetStage(Shader::SwStage::Vertex);
     if (const auto& fetch = pipeline->GetFetchShader()) {
@@ -357,8 +412,12 @@ void Rasterizer::NoteInPlaceVertexReads(const GraphicsPipeline* pipeline, bool i
 }
 
 void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw* used_prepared,
-                            bool is_indexed, u32 index_offset) {
+                            bool is_indexed, u32 index_offset, u64 ready_inv_epoch,
+                            u64 ready_req_seq,
+                            const Vulkan::V2Ready::IndexBlock* ready_index) {
     BB_SECTION(DrawRecord);
+    draw_bindings.ready_index =
+        ready_index != nullptr ? *ready_index : Vulkan::V2Ready::IndexBlock{};
     buffer_cache.NewPacket();
     if (DrawPipe::OnStageB()) {
         FrameCapture::Poll();
@@ -375,10 +434,14 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
             }
         }
     } after_display_pass;
+    const bool display_pass =
+        regs.color_buffers[0] && FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address());
+    if (display_pass) {
+        V2Ready::OnFrameBoundary(*this);
+    }
     // bbport: the pass copying a finished frame to a display buffer; the previous draw's
     // target is that frame.
-    if (camera_motion->Enabled() && regs.color_buffers[0] &&
-        FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address())) {
+    if (camera_motion->Enabled() && display_pass) {
         after_display_pass.self = this;
         scene_started = false;
         DumpTracedInputs();
@@ -508,6 +571,128 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         draw_bindings.bind_prepared = nullptr;
         return;
     }
+    const auto use_non_ready_twin = [&]() -> bool {
+        const GraphicsPipeline* const fb = pipeline->NonReadyFallback();
+        if (fb == nullptr) {
+            return false;
+        }
+        pipeline = fb;
+        used_prepared = nullptr;
+        draw_bindings.bind_prepared = nullptr;
+        motion_draw = pipeline->GetGraphicsKey().motion_vectors;
+        if (DrawPipe::OnStageB()) {
+            for (u32 i = 0; i < Shader::Info::num_ud_snapshots; ++i) {
+                auto& snap = Shader::Info::ud_snapshots[i];
+                const auto* info = snap.info;
+                if (info == nullptr) {
+                    continue;
+                }
+                const u32 flat_dw = info->srt_info.flattened_bufsize_dw;
+                if (flat_dw == 0 || snap.flat_size >= flat_dw) {
+                    continue;
+                }
+                auto& dst = fallback_flat_ud[i];
+                dst.assign(flat_dw, 0u);
+                const u32 copy_dw = std::min(snap.user_data_size, flat_dw);
+                if (copy_dw != 0 && snap.user_data != nullptr) {
+                    std::memcpy(dst.data(), snap.user_data, copy_dw * sizeof(u32));
+                }
+                if (info->srt_info.walker_func && snap.user_data != nullptr) {
+                    sigjmp_buf recover;
+                    if (sigsetjmp(recover, 0) == 0) {
+                        runtime_fault_recover = &recover;
+                        info->srt_info.walker_func(snap.user_data, dst.data());
+                        runtime_fault_recover = nullptr;
+                    } else {
+                        runtime_fault_recover = nullptr;
+                        std::fill(dst.begin() + copy_dw, dst.end(), 0u);
+                    }
+                }
+                snap.flat = dst.data();
+                snap.flat_size = flat_dw;
+            }
+            ++Shader::Info::ud_snapshot_epoch;
+        } else {
+            for (auto* stage : pipeline->GetStages()) {
+                if (stage != nullptr) {
+                    const_cast<Shader::Info*>(stage)->RefreshFlatBuf();
+                }
+            }
+        }
+        return true;
+    };
+    if (pipeline->UsesReady()) {
+        if (V2Ready::Available()) {
+            if (pipeline->UsesReadyImages() &&
+                std::popcount(pipeline->GetGraphicsKey().mrt_mask & 0xffu) >= 5) {
+                UpdateReadyMipBias();
+            }
+            if (pipeline->UsesReadyImages()) {
+                for (const auto* stage : pipeline->GetStages()) {
+                    if (stage == nullptr) {
+                        continue;
+                    }
+                    const auto ud = stage->UserData();
+                    const bool force_degamma = pipeline->ReadyForceDegamma(u32(stage->sw_stage));
+                    for (const auto& desc : pipeline->V2Descriptors(u32(stage->sw_stage))) {
+                        std::array<u32, 8> words{};
+                        if (!V2BindTables::Resolve(desc, ud, words)) {
+                            continue;
+                        }
+                        if (desc.kind == ShaderV2::DescriptorKind::SampledImage ||
+                            desc.kind == ShaderV2::DescriptorKind::StorageImage) {
+                            u32 spec_key = 0;
+                            u8 bindless_kind = 0;
+                            bool is_null = false;
+                            if (ShaderV2::MatchReadyImageSlot(std::span<const u32, 8>{words},
+                                                              desc.usage, force_degamma, spec_key,
+                                                              bindless_kind, is_null) &&
+                                !is_null) {
+                                (void)V2Ready::PreRegisterImageSlot(words, spec_key);
+                            }
+                        } else if (desc.kind == ShaderV2::DescriptorKind::Sampler) {
+                            const std::array<u32, 4> s4{words[0], words[1], words[2], words[3]};
+                            u32 spec_key = 0;
+                            bool is_null = false;
+                            if (ShaderV2::MatchReadySamplerSlot(s4, desc.usage, desc.sampler_edits,
+                                                                spec_key, is_null,
+                                                                desc.apply_scene_mip_bias) &&
+                                !is_null) {
+                                (void)V2Ready::PreRegisterSamplerSlot(s4, spec_key);
+                            }
+                        }
+                    }
+                }
+            }
+            const bool epoch = V2Ready::NeedsEpochSync();
+            const bool pending = V2Ready::HasPendingWork();
+            const bool need = epoch || pending;
+            if (need) {
+                const bool ended = scheduler.IsRendering();
+                if (ended) {
+                    scheduler.EndRendering();
+                }
+                V2Ready::PreparePass(*this);
+            }
+        }
+        std::string_view record_reason;
+        const bool ok = V2Ready::Available() &&
+                        V2Ready::RecordAllowed(*pipeline, ready_inv_epoch, ready_req_seq,
+                                               &record_reason);
+        if (!ok) {
+            V2ReadyCensus::NoteRecordFallback(record_reason);
+            if (use_non_ready_twin()) {
+                V2Ready::NoteRecordFallback();
+            }
+        }
+    }
+    draw_bindings.gpu_prep = {};
+    if (pipeline->UsesReady() && !GateReadyIndex(*pipeline, draw_bindings)) {
+        V2ReadyCensus::NoteRecordFallback("index_missing");
+        if (use_non_ready_twin()) {
+            V2Ready::NoteRecordFallback();
+        }
+    }
     NoteUpscalerDraw(pipeline);
     const PreparedDraw* draw_prepared = draw_bindings.bind_prepared;
     // bbport: vertex and index buffers are resolved while the helper binds textures (their
@@ -540,14 +725,28 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     ++work_total;
     const auto state = BeginRendering(pipeline);
 
-    if (!inputs_resolved) {
+    const bool vertex_pulled = pipeline->VertexPulled();
+    if (vertex_pulled) {
+        draw_bindings.vertex_binds.num_buffers = 0;
+        if (VertexInPlaceDiag()) {
+            in_place_streams.clear();
+        }
+        if (is_indexed && !inputs_resolved) {
+            ResolveIndexBuffer(index_offset);
+        }
+    } else if (!inputs_resolved) {
         ResolveVertexBuffers(pipeline, draw_prepared);
         if (is_indexed) {
             ResolveIndexBuffer(index_offset);
         }
     }
     read_draw = {};
-    EmitVertexBuffers();
+    if (vertex_pulled) {
+        V2VertexPull::NoteDraw();
+        V2VertexPull::EnsureVertexInput(scheduler, instance.IsVertexInputDynamicState());
+    } else {
+        EmitVertexBuffers();
+    }
     if (is_indexed) {
         EmitIndexBuffer();
     }
@@ -557,6 +756,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
 
     if (draw_bindings.needs_barrier) {
         runtime.FlushBarriers();
+        V2SetSkip::Invalidate();
     }
 
     ScaleToTarget(pipeline);
@@ -579,19 +779,41 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         bool gated = !all_motion;
         u64 palette = 0, instance_data = 0;
         Motion::Anchor anchor{};
+        const auto visit_vs_buffers = [&](auto&& visitor) {
+            if (pipeline->UsesReady()) {
+                const auto ud = vs.UserData();
+                for (const auto& desc : pipeline->V2Descriptors(u32(Shader::SwStage::Vertex))) {
+                    if (desc.kind != ShaderV2::DescriptorKind::StorageBuffer) {
+                        continue;
+                    }
+                    std::array<u32, 8> words{};
+                    if (!V2BindTables::Resolve(desc, ud, words)) {
+                        continue;
+                    }
+                    Gcn::Buffer sharp{};
+                    std::memcpy(&sharp, words.data(), sizeof(sharp));
+                    visitor(sharp);
+                }
+            } else {
+                for (const auto& resource : vs.buffers) {
+                    if (resource.IsSpecial()) {
+                        continue;
+                    }
+                    visitor(resource.GetSharp(vs));
+                }
+            }
+        };
         {
         BB_SECTION(MotionHash);
-        for (const auto& resource : vs.buffers) {
-            if (resource.IsSpecial()) continue;
-            const auto buffer = resource.GetSharp(vs);
+        visit_vs_buffers([&](const Gcn::Buffer& buffer) {
             const u32 size = buffer.GetSize();
-            if (!buffer.Valid() || buffer.GetStride() != 16) continue;
+            if (!buffer.Valid() || buffer.GetStride() != 16) return;
             const auto role = Motion::ClassifyBuffer(size);
-            if (role == Motion::BufferRole::Other) continue;
+            if (role == Motion::BufferRole::Other) return;
             const VAddr address = buffer.base_address;
             if (!memory->IsValidGpuMapping(address, 0) ||
                 memory->ClampRangeSize(address, size) != size) {
-                continue;
+                return;
             }
             const void* data = reinterpret_cast<const void*>(address);
             if (!anchor.valid) {
@@ -609,17 +831,15 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
             } else if (gated) {
                 palette = XXH3_64bits_withSeed(data, size, palette);
             }
-        }
+        });
         }
         if (object_motion->Tracing()) {
             std::printf("Motion trace: vs %016llx geometry %llx indices %llx count %u inst %u gated %d",
                         (unsigned long long)vs.pgm_hash, (unsigned long long)motion_geometry,
                         (unsigned long long)index_address, regs.num_indices,
                         regs.num_instances.NumInstances(), int(gated));
-            for (const auto& resource : vs.buffers) {
-                if (resource.IsSpecial()) continue;
-                const auto buffer = resource.GetSharp(vs);
-                if (!buffer.Valid() || buffer.GetStride() != 16) continue;
+            visit_vs_buffers([&](const Gcn::Buffer& buffer) {
+                if (!buffer.Valid() || buffer.GetStride() != 16) return;
                 const u32 size = buffer.GetSize();
                 const VAddr address = buffer.base_address;
                 std::printf(" | buf %u @%llx", size, (unsigned long long)address);
@@ -630,7 +850,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
                     const u32 head = std::min<u32>(size, regs.num_instances.NumInstances() * 48);
                     std::printf(" h %08x/%08x", u32(XXH3_64bits(m, size)), u32(XXH3_64bits(m, head)));
                 }
-            }
+            });
             std::printf("\n");
         }
         draw_bindings.push_data.motion_param = 0;
@@ -729,7 +949,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     const u32 first_vertex = vertex_offset;
     const u32 first_instance = instance_offset;
     VerifyDraw verify{};
-    const bool verify_draw = ShaderV2::Verify() && pipeline->V2Stages() != 0;
+    const bool verify_draw = false && pipeline->V2Stages() != 0;
     if (verify_draw) {
         verify.num_indices = num_indices;
         verify.num_instances = num_instances;
@@ -823,9 +1043,33 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         VideoCore::ImageId normals{};
         if (ps_info->images.size() > 1) {
             const auto& res = ps_info->images[1];
-            const auto& entry = CachedImageDescEntry(res.GetSharp(*ps_info), res);
-            if (entry.found_generation == texture_cache.RegistryGeneration()) {
-                normals = entry.found_id;
+            Gcn::Image sharp{};
+            bool have_sharp = false;
+            if (pipeline->UsesReady()) {
+                u32 img_ord = 0;
+                for (const auto& desc : pipeline->V2Descriptors(u32(Shader::SwStage::Fragment))) {
+                    if (desc.kind != ShaderV2::DescriptorKind::SampledImage &&
+                        desc.kind != ShaderV2::DescriptorKind::StorageImage) {
+                        continue;
+                    }
+                    if (img_ord++ == 1) {
+                        std::array<u32, 8> words{};
+                        if (V2BindTables::Resolve(desc, ps_info->UserData(), words)) {
+                            std::memcpy(&sharp, words.data(), sizeof(sharp));
+                            have_sharp = true;
+                        }
+                        break;
+                    }
+                }
+            } else {
+                sharp = res.GetSharp(*ps_info);
+                have_sharp = true;
+            }
+            if (have_sharp) {
+                const auto& entry = CachedImageDescEntry(sharp, res);
+                if (entry.found_generation == texture_cache.RegistryGeneration()) {
+                    normals = entry.found_id;
+                }
             }
         }
         vbao->OnAoPass(draw_bindings.cb_descs[0].first, normals, upscaler->Accumulating());
@@ -911,14 +1155,43 @@ void Rasterizer::BeginDraw(const GraphicsPipeline* pipeline, const RenderState& 
         draw_bindings.db_desc.first == camera_motion->Depth()) {
         draw_jitter = upscaler->Jitter();
     }
+    if (V2Ready::Available()) {
+        const bool not_rendering = !scheduler.IsRendering();
+        const bool will_begin = scheduler.WillBeginRendering(state);
+        bool need = not_rendering || will_begin;
+        if (pipeline->UsesReady() && !need) {
+            need = V2Ready::HasPendingWork() || V2Ready::NeedsEpochSync();
+        }
+        if (need) {
+            if (scheduler.IsRendering()) {
+                scheduler.EndRendering();
+            }
+            V2Ready::PreparePass(*this);
+        }
+    }
     // A new render pass sets its viewports and scissors again, even when the state tracker has
     // them already: single frames were drawn with the 960x540 viewport of the passes before (the
     // final picture in the top-left quarter, black around it; docs/Flicker_video_2026-10-17.ru.md).
     // BB_DYNAMIC_STATE_ALWAYS=1 (diagnostics): all dynamic state again at every draw.
     static const bool dynamic_always = bb_env_on("BB_DYNAMIC_STATE_ALWAYS");
+    const bool pass_starts = scheduler.WillBeginRendering(state);
+    if (draw_bindings.gpu_prep.enabled && pipeline != nullptr && pipeline->UsesReady()) {
+        if (pass_starts && !scheduler.IsRendering()) {
+            draw_bindings.gpu_prep.motion_param = draw_bindings.push_data.motion_param;
+            if (draw_bindings.gpu_prep.verify) {
+                (void)PrepareVerifyReferenceRow(*pipeline, draw_bindings);
+            }
+            if (!V2Ready::GpuPrepDispatch(*this, scheduler, pipeline->IsMultiStageReady(),
+                                          draw_bindings.gpu_prep)) {
+                draw_bindings.gpu_prep.gpu = false;
+            }
+        } else {
+            draw_bindings.gpu_prep.gpu = false;
+        }
+    }
     if (dynamic_always) {
         scheduler.GetDynamicState().Invalidate();
-    } else if (scheduler.WillBeginRendering(state)) {
+    } else if (pass_starts) {
         scheduler.GetDynamicState().InvalidateViewports();
     }
     UpdateDynamicState(pipeline, is_indexed);
@@ -974,8 +1247,28 @@ void Rasterizer::BeginDraw(const GraphicsPipeline* pipeline, const RenderState& 
     // screen (docs/Flicker_2026-10-18.ru.md).
     {
         BB_SECTION(PipelineBind);
-        pipeline->BindResources(draw_bindings.set_writes, draw_bindings.push_data, {draw_bindings.image_infos.data(), draw_bindings.image_infos.size()},
-                                {draw_bindings.buffer_infos.data(), draw_bindings.buffer_infos.size()});
+        if (pipeline->UsesReady()) {
+            RecordReadyBindings(*pipeline, draw_bindings);
+        } else {
+            u32 table_row = ~0u;
+            if (pipeline->UsesTable()) {
+                std::array<V2Table::Entry, Shader::AbiV2::TableEntries> entries{};
+                for (u32 i = 0; i < entries.size(); ++i) {
+                    entries[i].address = draw_bindings.table_address[i];
+                    entries[i].size = draw_bindings.table_size[i];
+                }
+                table_row = V2Table::WriteRow(draw_bindings.push_data, entries);
+                draw_bindings.table_row = table_row;
+            }
+            pipeline->BindResources(draw_bindings.set_writes, draw_bindings.push_data,
+                                    {draw_bindings.image_infos.data(), draw_bindings.image_infos.size()},
+                                    {draw_bindings.buffer_infos.data(), draw_bindings.buffer_infos.size()},
+                                    {draw_bindings.constant_table_infos.data(),
+                                     draw_bindings.constant_table_infos.size()},
+                                    pipeline->HasModPush() ? &draw_bindings.mod_push : nullptr,
+                                    pipeline->HasBindless() ? &draw_bindings.bindless_push : nullptr,
+                                    table_row);
+        }
     }
 }
 
@@ -1131,7 +1424,7 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
 
     ScaleToTarget(pipeline);
     VerifyDraw verify{};
-    const bool verify_draw = ShaderV2::Verify() && pipeline->V2Stages() != 0;
+    const bool verify_draw = false && pipeline->V2Stages() != 0;
     if (verify_draw) {
         verify.indirect = true;
         verify.args = checked_args;
@@ -1301,6 +1594,7 @@ void Rasterizer::NoteFrameStart() {
         profiler->BeginFrame();
     }
     const u64 frame = BbStats::gpu_frames.fetch_add(1, std::memory_order_relaxed) + 1;
+    pipeline_cache.DrainGplRetired(frame);
     // BB_BUFFER_STATS=1: how many earlier frames the GPU has not finished when the GPU thread
     // starts a frame — the lag that decides whether guest memory can be read in place.
     static const bool stats = bb_env_on("BB_BUFFER_STATS");

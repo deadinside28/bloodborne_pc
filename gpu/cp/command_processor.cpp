@@ -453,6 +453,7 @@ void CommandProcessor::Run(std::stop_token stop) {
                 if (rasterizer) {
                     rasterizer->ProcessDeadImagesInOrder(); // freed before this was submitted
                     rasterizer->NewGuestWorkInOrder();
+                    rasterizer->PublishReadySubmissionInOrder();
                 }
                 if (work->stamp > BbStats::started_submit_stamp.load(std::memory_order_relaxed)) {
                     BbStats::started_submit_stamp.store(work->stamp, std::memory_order_release);

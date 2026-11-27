@@ -120,9 +120,6 @@ public:
     vk::DeviceSize NonCoherentAtomSize() const {
         return properties.limits.nonCoherentAtomSize;
     }
-    u32 SubgroupSize() const {
-        return vk11_props.subgroupSize;
-    }
     u32 MaxComputeSharedMemorySize() const {
         return properties.limits.maxComputeSharedMemorySize;
     }
@@ -235,6 +232,43 @@ public:
     bool IsSubgroupSize64Supported() const {
         return vk13_features.subgroupSizeControl && vk13_props.maxSubgroupSize >= 64;
     }
+    bool IsSubgroupSize64Supported(vk::ShaderStageFlagBits stage) const {
+        return vk13_features.subgroupSizeControl && vk13_props.minSubgroupSize <= 64 &&
+               vk13_props.maxSubgroupSize >= 64 &&
+               bool(vk13_props.requiredSubgroupSizeStages & stage);
+    }
+    bool IsSubgroupSize32Supported(vk::ShaderStageFlagBits stage) const {
+        return vk13_features.subgroupSizeControl && vk13_props.minSubgroupSize <= 32 &&
+               vk13_props.maxSubgroupSize >= 32 &&
+               bool(vk13_props.requiredSubgroupSizeStages & stage);
+    }
+    bool EmulatesNvLimits() const {
+        return emulates_nv_limits;
+    }
+    u32 SubgroupSize() const {
+        return subgroup_size;
+    }
+    u32 SubgroupSize(vk::ShaderStageFlagBits stage) const {
+        const u32 forced = ForcedWaveSize(stage);
+        if (forced != 0) {
+            return forced;
+        }
+        if (emulates_nv_limits) {
+            return IsSubgroupSize32Supported(stage) ? 32u : vk11_props.subgroupSize;
+        }
+        return IsSubgroupSize64Supported(stage) ? 64u : vk11_props.subgroupSize;
+    }
+    u32 ForcedWaveSize(vk::ShaderStageFlagBits stage) const;
+    bool ForcesComputeWave64(u64 program_hash) const;
+    u32 ComputeSubgroupSize(u64 program_hash) const;
+    bool CanAutoWave32(vk::ShaderStageFlagBits stage) const {
+        return ForcedWaveSize(stage) == 0 && !emulates_nv_limits &&
+               SubgroupSize(stage) != 32u && IsSubgroupSize32Supported(stage);
+    }
+    bool CanAutoComputeWave32(u64 program_hash) const {
+        return !ForcesComputeWave64(program_hash) &&
+               CanAutoWave32(vk::ShaderStageFlagBits::eCompute);
+    }
 
     // Extensions.
     bool IsMaintenance8Supported() const {
@@ -258,6 +292,18 @@ public:
     bool IsDepthClipControlSupported() const {
         return ext.depth_clip_control;
     }
+    u32 MaxPushConstants() const {
+        return properties.limits.maxPushConstantsSize;
+    }
+    bool SupportsBindless() const {
+        return bindless;
+    }
+    bool SupportsShaderDrawParameters() const {
+        return shader_draw_parameters;
+    }
+    bool SupportsBufferDeviceAddress() const {
+        return vk12_features.bufferDeviceAddress;
+    }
     bool IsDepthClipEnableSupported() const {
         return ext.depth_clip_enable;
     }
@@ -272,6 +318,18 @@ public:
     }
     bool IsVertexInputDynamicState() const {
         return ext.vertex_input_dynamic_state;
+    }
+    bool IsGraphicsPipelineLibrarySupported() const noexcept {
+        return ext.graphics_pipeline_library;
+    }
+    bool IsGplFastLinkingSupported() const noexcept {
+        return ext.graphics_pipeline_library && gpl_fast_linking;
+    }
+    bool IsGplIndependentInterpolationSupported() const noexcept {
+        return ext.graphics_pipeline_library && gpl_independent_interpolation;
+    }
+    bool IsValidationEnabled() const noexcept {
+        return validation_enabled;
     }
     bool IsFragmentShaderBarycentricSupported() const {
         return ext.barycentric;
@@ -441,7 +499,7 @@ private:
             workgroup_layout, view_2d_of_3d, image_view_min_lod, memory_budget, memory_fd,
             dma_buf, memory_host, compute_derivatives, mixed_float_dot, cooperative_matrix,
             float8, shader_clock, guest_uncached, present_id, low_latency2, anti_lag,
-            device_fault;
+            device_fault, graphics_pipeline_library;
     };
 
     vk::UniqueInstance instance;
@@ -479,6 +537,13 @@ private:
     bool subgroup_clock = false;
     bool derivatives_linear = false;
     bool block_texel_view = false;
+    bool emulates_nv_limits = false;
+    u32 subgroup_size = 64;
+    bool gpl_fast_linking = false;
+    bool gpl_independent_interpolation = false;
+    bool bindless = false;
+    bool shader_draw_parameters = false;
+    bool validation_enabled = false;
 
     std::vector<std::string> available_extensions;
     std::unordered_map<vk::Format, vk::FormatFeatureFlags2> format_features;

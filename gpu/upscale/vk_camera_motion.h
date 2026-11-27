@@ -69,6 +69,12 @@ public:
                : current.valid                       ? current.proj
                                                      : std::array<float, 4>{};
     }
+    [[nodiscard]] bool HasPassCamera() const noexcept {
+        return pass_has_camera && pass_camera.valid;
+    }
+    [[nodiscard]] bool IsSidePass() const noexcept {
+        return false;
+    }
     /// The world-to-view matrix (3x4 rows) going with SceneProjection, or zeros.
     [[nodiscard]] std::array<float, 12> SceneView() const noexcept {
         return pass_has_camera && pass_camera.valid ? pass_camera.view

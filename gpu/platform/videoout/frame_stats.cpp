@@ -520,6 +520,29 @@ void PrintMemoryTraffic(double window, u32 frames) {
                     updates / window, late / window, copied_back / window,
                     readbacks / window);
     }
+    if (const u64 gpl_links = BbStats::gpl_fast_links.load(std::memory_order_relaxed);
+        gpl_links != 0 || BbStats::gpl_lib_misses.load(std::memory_order_relaxed) != 0) {
+        const u64 link_ns = BbStats::gpl_fast_link_total_ns.load(std::memory_order_relaxed);
+        const double avg_us = gpl_links ? (double(link_ns) / double(gpl_links)) / 1000.0 : 0.0;
+        std::printf("GPL stats: %llu fast links (avg %.1f us), %llu LTO links; "
+                    "PreRaster %llu hits / %llu misses, FS %llu hits / %llu misses "
+                    "(total %llu hits / %llu misses)\n",
+                    static_cast<unsigned long long>(gpl_links), avg_us,
+                    static_cast<unsigned long long>(
+                        BbStats::gpl_optimized_links.load(std::memory_order_relaxed)),
+                    static_cast<unsigned long long>(
+                        BbStats::gpl_pre_raster_hits.load(std::memory_order_relaxed)),
+                    static_cast<unsigned long long>(
+                        BbStats::gpl_pre_raster_misses.load(std::memory_order_relaxed)),
+                    static_cast<unsigned long long>(
+                        BbStats::gpl_fs_hits.load(std::memory_order_relaxed)),
+                    static_cast<unsigned long long>(
+                        BbStats::gpl_fs_misses.load(std::memory_order_relaxed)),
+                    static_cast<unsigned long long>(
+                        BbStats::gpl_lib_hits.load(std::memory_order_relaxed)),
+                    static_cast<unsigned long long>(
+                        BbStats::gpl_lib_misses.load(std::memory_order_relaxed)));
+    }
 }
 
 /// The window's lines on the game's side: its waits, heaps, Gnm submissions and fences, sleeps

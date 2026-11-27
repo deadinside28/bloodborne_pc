@@ -23,7 +23,6 @@ struct Dominators {
     u32 exit = 0;
 
     [[nodiscard]] bool Dominates(u32 a, u32 b) const;
-    [[nodiscard]] bool PostDominates(u32 a, u32 b) const;
 };
 
 struct DomError {

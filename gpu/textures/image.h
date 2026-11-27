@@ -157,6 +157,7 @@ struct Image {
     mutable u64 lru_touched_tick = ~0ull; ///< the GC tick of the last LRU touch
     u64 tick_accessed_last{};
     u64 gpu_write_tick{}; ///< the scheduler tick of the last binding the GPU may write
+    ImageId self_id{};
     ImageId depth_id{};
     u64 depth_uid{};
     u64 image_uid{};

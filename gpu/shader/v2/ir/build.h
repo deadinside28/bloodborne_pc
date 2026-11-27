@@ -15,6 +15,10 @@
 #include "shader/v2/decode/isa.h"
 #include "shader/v2/ir/program.h"
 
+namespace GcnV2::Cfg {
+struct ExecLiftInfo;
+}
+
 namespace GcnV2::Ir {
 
 struct BuildError {
@@ -32,7 +36,8 @@ void CollectBlockOrder(const Cfg::Program& cfg, const Cfg::Tree& tree, std::vect
 /// nodes do not fail the build: they become Opaque nodes and are counted in Program.
 [[nodiscard]] bool BuildIr(std::span<const GcnV2::Inst> insts, const Cfg::Program& cfg,
                            const Cfg::Dominators& dominators, const Cfg::Tree& tree,
-                           Program& out, BuildError* error = nullptr);
+                           Program& out, BuildError* error = nullptr,
+                           const Cfg::ExecLiftInfo* exec_lifts = nullptr);
 
 /// Decode is done by the caller; this builds CFG, dominators, loops, EXEC analysis, the
 /// structured tree and then the IR. Used by tests and by the synthetic-ALU checks.

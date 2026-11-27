@@ -246,6 +246,19 @@ public:
     [[nodiscard]] u64 BindingGeneration() const noexcept {
         return ResidencyGeneration() + layer_generation;
     }
+    [[nodiscard]] u64 LayerGeneration() const noexcept {
+        return layer_generation;
+    }
+    [[nodiscard]] u64 UnmapsQueued() const noexcept {
+        return unmaps_queued.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] u64 ReadyMapsQueued() const noexcept {
+        return ready_maps_queued.load(std::memory_order_acquire);
+    }
+    bool SyncFormattedMemoryFromImage(const Buffer* buffer, u64 offset, VAddr device_addr, u32 size,
+                                      std::pair<const Buffer*, u64>* vram_copy = nullptr) {
+        return SynchronizeMemoryFromImage(buffer, offset, device_addr, size, vram_copy);
+    }
     /// bbport: [addr, addr + size) gets data through a path
     /// the GPU side hears of (file reads, the game's resource loaders, DMA): its blocks may then
     /// keep a VRAM copy (any thread).
@@ -312,6 +325,11 @@ public:
     /// The CPU wrote [address, address + size): VRAM copies there are refreshed before paged
     /// bindings read them.
     void LayerNoteCpuWrite(VAddr address, u64 size);
+    void LayerNoteReadyMap(VAddr address, u64 size);
+    bool LayerPrepareReadyPageTable(bool* out_updated = nullptr);
+    [[nodiscard]] bool LayerHasReadyPageTablePending() const noexcept;
+    void LayerZeroEntries(u64 first, u64 end);
+    [[nodiscard]] Buffer* GetOrCreateReadyZeroBuffer();
     /// bbport BB_LAYER_MEMORY: [address, address + size) in place as a range of its chunk's buffer,
     /// when the layer's memory module finds it whole in one chunk.
     /// clamp_huge: a binding of 64 MiB or more that runs on past its chunk is cut at the end of
@@ -687,6 +705,12 @@ private:
     std::vector<std::pair<VAddr, u64>> layer_cpu_written;
     std::atomic<bool> layer_cpu_written_pending{false};
     std::atomic<bool> layer_uploads_pending{false};
+    std::mutex ready_map_mutex;
+    std::vector<std::pair<VAddr, u64>> ready_pending_maps;
+    std::atomic<bool> ready_map_pending{false};
+    std::atomic<u64> ready_maps_queued{0};
+    std::atomic<bool> ready_initial_seeded{false};
+    std::atomic<bool> ready_pagetable_dirty{false};
     std::unique_ptr<Buffer> layer_trash; ///< where paged accesses out of range go
     /// What read-only paged bindings read where nothing is mapped (memory never written: zeros).
     std::unique_ptr<Buffer> layer_zeros;

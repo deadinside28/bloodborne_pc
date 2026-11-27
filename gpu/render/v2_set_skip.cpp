@@ -10,12 +10,17 @@
 #include <memory>
 #include <vector>
 
+#include "bbport_button_prompts.h"
 #include "memory/dirty_tracker.h"
 #include "render/raster_internal.h"
 #include "render/shader_v2.h"
+#include "render/v2_bind_image.h"
 #include "render/v2_bind_tables.h"
+#include "render/v2_vsharp_bind.h"
+#include "render/v2_vsharp_inplace.h"
 #include "shader/backend/bindings.h"
 #include "shader/resource.h"
+#include "shader/v2/plan/plan.h"
 #include "shim/bb_env.h"
 #include "textures/image.h"
 #include "textures/texture_cache.h"
@@ -99,6 +104,7 @@ struct BufferMemo {
     u32 ring = ~0u;
     u32 ring_size = 0;
     u32 buffer_index = ~0u;
+    u32 second = 0;
     u8 offset_index = 0;
     u8 adjust = 0;
     bool bound = false;    ///< a bound_buffers entry
@@ -118,17 +124,22 @@ struct StageMemo {
     bool force_aniso = false;
     bool uses_dma = false;
     u32 image_begin = 0, image_count = 0;
-    u32 buffer_begin = 0, buffer_count = 0; ///< buffer_begin is the stage's flat SSBO
+    u32 buffer_begin = 0, buffer_count = 0; ///< buffer_begin points at the flat record, if any
     u32 write_begin = 0, write_count = 0;
     std::vector<SlotMemo> slots;
     std::vector<ImageMemo> images;
     std::vector<BufferMemo> buffers;
+    std::vector<TableBindingMemo> tables; ///< the table V#'s bound ranges, in write order
+};
+
+struct StageMemoRing {
+    std::array<StageMemo, MemoSlots> slots;
 };
 
 struct Scratch {
     u32 stage = ~0u;
     u64 pgm = 0;
-    bool table = false;
+    bool blocked = false; ///< a slot the bind could not describe (constant table, GDS)
     std::vector<SlotMemo> slots;
     std::vector<ImageMemo> images;
     std::vector<BufferMemo> buffers;
@@ -143,10 +154,11 @@ struct State {
     const void* ctx = nullptr;
     const Pipeline* pipeline = nullptr;
     u64 serial = 0;
+    u64 epoch = 0; ///< the invalidation epoch the memos below were captured in
     const Pipeline* plan_pipeline = nullptr;
     std::array<bool, MaxStages> plan_reusable{};
     Scratch scratch;
-    std::array<StageMemo, MaxStages> memo;
+    std::array<StageMemoRing, MaxStages> memo;
 };
 
 State& ThreadState() {
@@ -156,6 +168,53 @@ State& ThreadState() {
         state = std::make_unique<State>();
     }
     return *state;
+}
+
+/// The pass/barrier epoch: bumped by Invalidate() from any thread (a render pass begins or ends,
+/// a barrier flushes, a dispatch binds). A memo may only be replayed in the epoch it was
+/// captured in; a thread drops its memos lazily on its next draw.
+std::atomic<u64> memo_epoch{0};
+
+void SyncEpoch(State& state) {
+    const u64 epoch = memo_epoch.load(std::memory_order_relaxed);
+    if (state.epoch == epoch) {
+        return;
+    }
+    for (StageMemoRing& ring : state.memo) {
+        for (StageMemo& memo : ring.slots) {
+            memo.valid = false;
+        }
+    }
+    state.epoch = epoch;
+}
+
+/// This stage's memo of (ctx, pipeline, program), or null.
+StageMemo* FindMemo(State& state, u32 stage_index, const void* ctx, const Pipeline* pipeline,
+                    u64 pgm) {
+    for (StageMemo& memo : state.memo[stage_index].slots) {
+        if (memo.valid && memo.ctx == ctx && memo.pipeline == pipeline && memo.pgm == pgm) {
+            return &memo;
+        }
+    }
+    return nullptr;
+}
+
+/// The slot this capture writes. A matching memo of the same pipeline is refreshed in place, so
+/// a stable set does not churn the ring; otherwise a free or the least recently captured slot is
+/// taken. The caller overwrites everything but leaves the vectors' capacity in place.
+StageMemo& ClaimMemo(State& state, u32 stage_index, const void* ctx, const Pipeline* pipeline,
+                     u64 pgm) {
+    StageMemoRing& ring = state.memo[stage_index];
+    const u32 slot = MemoSlotFor(ring.slots, ctx, pipeline, pgm);
+    StageMemo& memo = ring.slots[slot];
+    // A ring slot may still hold an older memo of another pipeline: its images/buffers must not
+    // be indexed through the new slot vector (has_use/use are only valid with the slot list).
+    memo.valid = false;
+    memo.reusable = false;
+    memo.ctx = ctx;
+    memo.pipeline = pipeline;
+    memo.pgm = pgm;
+    return memo;
 }
 
 std::atomic<u64> draws{0}, compute_draws{0}, same_pipeline{0}, same_images{0}, same_buffers{0},
@@ -256,16 +315,28 @@ u64 HashPush(const Shader::PushData& push) {
     return h;
 }
 
-/// Whether a stage's plan can be reused by the skip: every descriptor's words come from the
-/// flattened user data or the immediate bits (a guest table would have to be re-snapshotted) and
-/// none of the bind-time-only kinds (constant tables, the GDS window, storage images) is present.
+/// Whether a stage's plan can be reused by the skip: every descriptor is a kind whose words and
+/// resolved binding the reuse check can re-validate per draw. A table descriptor (a V#/T#/S# in
+/// guest memory) is resolved again by the check and compared word for word, so it is reusable
+/// like a flat one; a constant table (S_LOAD'd data) and the GDS window are copied per draw and
+/// stay bind-time-only.
 bool PlanReusable(const Pipeline& pipeline, u32 stage_index) {
     for (const auto& resource : pipeline.V2Descriptors(stage_index)) {
-        if (resource.table_mask != 0) {
-            return false;
-        }
         switch (resource.kind) {
-        case ShaderV2::DescriptorKind::StorageBuffer:
+        case ShaderV2::DescriptorKind::StorageBuffer: {
+            u32 refuse_mask = 0;
+            if (ShaderV2::VsharpWritableOn()) {
+                refuse_mask |= GcnV2::Plan::UsageWrite | GcnV2::Plan::UsageStore |
+                               GcnV2::Plan::UsageAtomic;
+            }
+            if (ShaderV2::VsharpFmtNullOn()) {
+                refuse_mask |= GcnV2::Plan::UsageFormatted;
+            }
+            if ((resource.usage & refuse_mask) != 0) {
+                return false;
+            }
+            break;
+        }
         case ShaderV2::DescriptorKind::SampledImage:
         case ShaderV2::DescriptorKind::Sampler:
             break;
@@ -315,16 +386,35 @@ void PrintSkipStats() {
     PrintSkip();
 }
 
+void Invalidate() {
+    if (!SkipEnabled()) {
+        return;
+    }
+    // A relaxed counter: each thread compares it on its next draw and drops its memos then. The
+    // bump is cheap enough for a per-draw barrier site.
+    memo_epoch.fetch_add(1, std::memory_order_relaxed);
+}
+
 void BeginDraw(void* ctx, const Pipeline& pipeline) {
     if (!SkipEnabled() && !CensusEnabled()) {
         return;
     }
     State& state = ThreadState();
     ++state.serial;
-    state.ctx = ctx;
+    if (state.ctx != ctx) {
+        // Another draw-binding context (a prepare worker): its memos point into this one's ctx
+        // arrays and must not be replayed here.
+        for (StageMemoRing& ring : state.memo) {
+            for (StageMemo& memo : ring.slots) {
+                memo.valid = false;
+            }
+        }
+        state.ctx = ctx;
+    }
+    SyncEpoch(state);
     state.pipeline = &pipeline;
-    // A plan with a guest table or a bind-time-only slot can never be reused: skip recording its
-    // descriptors at all (Bloodborne's programs mostly carry constant tables).
+    // A plan with a bind-time-only slot (a constant table, the GDS window, a storage image) can
+    // never be reused: skip recording its descriptors at all.
     if (pipeline.V2Stages() != 0 && state.plan_pipeline != &pipeline) {
         state.plan_pipeline = &pipeline;
         for (u32 i = 0; i < MaxStages; ++i) {
@@ -361,7 +451,7 @@ void StageBegin(u32 stage_index, u64 pgm_hash, std::span<const u32> flat) {
     }
     scratch.stage = stage_index;
     scratch.pgm = pgm_hash;
-    scratch.table = false;
+    scratch.blocked = false;
     scratch.slots.clear();
     scratch.images.clear();
     scratch.buffers.clear();
@@ -396,9 +486,11 @@ void NoteDescriptor(u32 stage_index, SlotKind kind, u32 binding, bool readable,
     if (SkipEnabled() && state.scratch.stage == stage_index) {
         Scratch& scratch = state.scratch;
         if (scratch.slots.size() >= MaxSlots) {
-            scratch.table = true;
+            scratch.blocked = true;
             return;
         }
+        // The raw words are the whole key: a table descriptor's words are read again at check
+        // time (V2StageReusable), so a table that changed under the same pointers is caught.
         SlotMemo slot;
         slot.kind = u8(kind);
         slot.binding = binding;
@@ -406,7 +498,6 @@ void NoteDescriptor(u32 stage_index, SlotKind kind, u32 binding, bool readable,
         slot.dwords = u8(std::min<u32>(u32(words.size()), 8));
         std::copy(words.begin(), words.begin() + slot.dwords, slot.words.begin());
         scratch.slots.push_back(slot);
-        scratch.table |= from_table;
     }
 }
 
@@ -427,7 +518,7 @@ void NoteOther(u32 stage_index, SlotKind kind, u32 binding) {
         }
     }
     if (SkipEnabled() && state.scratch.stage == stage_index) {
-        state.scratch.table = true;
+        state.scratch.blocked = true;
     }
 }
 
@@ -470,9 +561,9 @@ void NoteSamplerUse(u32 stage_index, const Gcn::Sampler& sharp, bool depth, floa
 }
 
 void NoteBufferUse(u32 stage_index, const VideoCore::Buffer* buffer, u64 descriptor_offset,
-                   u64 guest_size, VAddr guest, u64 tick, u64 epoch, u64 generation, u32 ring,
-                   u64 ring_offset, u32 ring_size, u32 buffer_index, u8 offset_index, u8 adjust,
-                   bool bound, bool reusable) {
+                   u64 guest_size, VAddr guest, u64 tick, u64 epoch, u64 generation, u32 second,
+                   u32 ring, u64 ring_offset, u32 ring_size, u32 buffer_index, u8 offset_index,
+                   u8 adjust, bool bound, bool reusable) {
     if (!SkipEnabled()) {
         return;
     }
@@ -488,6 +579,7 @@ void NoteBufferUse(u32 stage_index, const VideoCore::Buffer* buffer, u64 descrip
     use.tick = tick;
     use.epoch = epoch;
     use.generation = generation;
+    use.second = second;
     use.ring = ring;
     use.ring_offset = ring_offset;
     use.ring_size = ring_size;
@@ -500,18 +592,25 @@ void NoteBufferUse(u32 stage_index, const VideoCore::Buffer* buffer, u64 descrip
 }
 
 void MarkStageUnreusable(u32 stage_index) {
-    if (!SkipEnabled()) {
+    if (!SkipEnabled() || stage_index >= MaxStages) {
         return;
     }
     State& state = ThreadState();
     if (state.scratch.stage == stage_index) {
-        state.scratch.table = true;
+        state.scratch.blocked = true;
+    }
+    // A memo captured before this bind's resolution changed (an image whose association or view
+    // the binder could not describe) must not be replayed later either.
+    for (StageMemo& memo : state.memo[stage_index].slots) {
+        memo.valid = false;
     }
 }
 
-void CaptureStage(u32 stage_index, const void* image_infos, u32 image_begin, u32 image_count,
-                  const void* buffer_infos, u32 buffer_begin, u32 buffer_count, u32 write_begin,
-                  u32 write_count, bool uses_dma, u64 lod_bias, bool force_aniso, u64 ta_bc) {
+void CaptureStage(u32 stage_index, bool flat_bound, std::span<const TableBindingMemo> tables,
+                  const void* image_infos, u32 image_begin,
+                  u32 image_count, const void* buffer_infos, u32 buffer_begin, u32 buffer_count,
+                  u32 write_begin, u32 write_count, bool uses_dma, u64 lod_bias, bool force_aniso,
+                  u64 ta_bc) {
     if (!SkipEnabled() || stage_index >= MaxStages) {
         return;
     }
@@ -520,12 +619,10 @@ void CaptureStage(u32 stage_index, const void* image_infos, u32 image_begin, u32
     if (scratch.stage != stage_index) {
         return;
     }
-    StageMemo& memo = state.memo[stage_index];
+    SyncEpoch(state);
+    StageMemo& memo = ClaimMemo(state, stage_index, state.ctx, state.pipeline, scratch.pgm);
     memo.valid = true;
-    memo.ctx = state.ctx;
-    memo.pipeline = state.pipeline;
     memo.serial = state.serial;
-    memo.pgm = scratch.pgm;
     memo.lod_bias = lod_bias;
     memo.ta_bc = ta_bc;
     memo.force_aniso = force_aniso;
@@ -536,9 +633,15 @@ void CaptureStage(u32 stage_index, const void* image_infos, u32 image_begin, u32
     memo.buffer_count = buffer_count;
     memo.write_begin = write_begin;
     memo.write_count = write_count;
-    memo.reusable = !scratch.table && state.pipeline != nullptr &&
+    memo.reusable = !scratch.blocked && state.pipeline != nullptr &&
                     PlanReusable(*state.pipeline, stage_index) &&
-                    scratch.slots.size() == state.pipeline->V2Descriptors(stage_index).size();
+                    scratch.slots.size() == state.pipeline->V2Descriptors(stage_index).size() &&
+                    write_count == (flat_bound ? 1u : 0u) + u32(tables.size()) +
+                                       u32(scratch.slots.size());
+    memo.tables.assign(tables.begin(), tables.end());
+    for (TableBindingMemo& table : memo.tables) {
+        table.bytes = (table.bytes + 3u) & ~3u;
+    }
     for (const SlotMemo& slot : scratch.slots) {
         if (!slot.readable) {
             memo.reusable = false;
@@ -551,6 +654,9 @@ void CaptureStage(u32 stage_index, const void* image_infos, u32 image_begin, u32
     const auto* ctx_buffers = static_cast<const vk::DescriptorBufferInfo*>(buffer_infos);
     // Pair the image/buffer side-effect records with their slots, in descriptor order, and keep
     // the descriptor entries themselves: the replay re-appends them to the next draw's arrays.
+    // A stage that reads no flat user-data record pushes no record buffer, so the storage-buffer
+    // infos start at the slice's first entry then.
+    const u32 buffer_base = buffer_begin + (flat_bound ? 1u : 0u);
     u32 image_use = 0, buffer_use = 0, info_index = 0;
     for (SlotMemo& slot : memo.slots) {
         if (slot.kind == u8(SlotKind::Sampler)) {
@@ -570,8 +676,7 @@ void CaptureStage(u32 stage_index, const void* image_infos, u32 image_begin, u32
             if (buffer_use < memo.buffers.size()) {
                 slot.has_use = 1;
                 slot.use = buffer_use;
-                // The stage's first buffer info is its flat record.
-                memo.buffers[buffer_use].info = ctx_buffers[buffer_begin + 1 + buffer_use];
+                memo.buffers[buffer_use].info = ctx_buffers[buffer_base + buffer_use];
                 ++buffer_use;
             } else {
                 memo.reusable = false;
@@ -708,7 +813,7 @@ bool Rasterizer::V2StageReusable(DrawBindingContext& ctx, const Pipeline& pipeli
     if ((calls & 0xFFFFF) == 0) {
         V2SetSkip::PrintSkipStats();
     }
-    if (V2SetSkip::CensusEnabled() || pipeline.IsCompute() || ShaderV2::Verify2()) {
+    if (V2SetSkip::CensusEnabled() || pipeline.IsCompute()) {
         V2SetSkip::skip_bail_misc.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
@@ -718,12 +823,13 @@ bool Rasterizer::V2StageReusable(DrawBindingContext& ctx, const Pipeline& pipeli
         V2SetSkip::skip_bail_plan.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
-    const V2SetSkip::StageMemo& memo = state.memo[stage_index];
-    if (!memo.valid || !memo.reusable || memo.ctx != &ctx || memo.pipeline != &pipeline ||
-        memo.serial + 1 != state.serial || memo.pgm != stage.pgm_hash) {
+    V2SetSkip::StageMemo* found =
+        V2SetSkip::FindMemo(state, stage_index, &ctx, &pipeline, stage.pgm_hash);
+    if (found == nullptr || !found->reusable) {
         V2SetSkip::skip_bail_serial.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
+    const V2SetSkip::StageMemo& memo = *found;
     if (memo.lod_bias != u64(std::bit_cast<u32>(ctx.sampler_lod_bias)) ||
         memo.force_aniso != ForceAnisoWanted() ||
         memo.ta_bc != Regs().ta_bc_base.Address<VAddr>()) {
@@ -736,17 +842,28 @@ bool Rasterizer::V2StageReusable(DrawBindingContext& ctx, const Pipeline& pipeli
         return false;
     }
     const auto flat = stage.FlatUserData();
+    // BB_V2_STAGEA_TABLES: the root tables as stage A saw them; the live guest ring already
+    // holds the constant engine's later dumps, so the reuse check must read the snapshot.
+    std::array<V2BindTables::StagedTable, Shader::NUM_USER_DATA_REGS> staged_storage{};
+    const u32 staged_count = CollectV2StagedTables(FindRingStage(stage), staged_storage);
+    const std::span<const V2BindTables::StagedTable> staged{staged_storage.data(), staged_count};
+    bool lookups_prepared = false;
+    const u32 second = BbStats::coarse_second.load(std::memory_order_relaxed);
     for (u32 j = 0; j < descriptors.size(); ++j) {
         const auto& resource = descriptors[j];
         const V2SetSkip::SlotMemo& slot = memo.slots[j];
-        if (resource.table_mask != 0 || resource.binding != slot.binding ||
-            resource.dwords != slot.dwords || u8(ExpectedKind(resource.kind)) != slot.kind ||
+        if (resource.binding != slot.binding || resource.dwords != slot.dwords ||
+            u8(ExpectedKind(resource.kind)) != slot.kind ||
             ExpectedKind(resource.kind) == V2SetSkip::SlotKind::Constants) {
             V2SetSkip::skip_bail_shape.fetch_add(1, std::memory_order_relaxed);
             return false;
         }
         std::array<u32, 8> words{};
-        const bool readable = V2SetSkip::FlatWords(resource, flat, words);
+        // A table descriptor is read again through its guest pointer: the words are the same
+        // check the binder's Resolve makes, and a table rewritten in place is caught by it.
+        const bool readable = resource.table_mask != 0
+                                  ? V2BindTables::Resolve(resource, flat, words, staged)
+                                  : V2SetSkip::FlatWords(resource, flat, words);
         if (!readable || slot.readable == 0 ||
             std::memcmp(words.data(), slot.words.data(), resource.dwords * sizeof(u32)) != 0) {
             V2SetSkip::skip_bail_shape.fetch_add(1, std::memory_order_relaxed);
@@ -770,16 +887,45 @@ bool Rasterizer::V2StageReusable(DrawBindingContext& ctx, const Pipeline& pipeli
                     V2SetSkip::skip_bail_image.fetch_add(1, std::memory_order_relaxed);
                     return false;
                 }
-            } else if (!V2SetSkip::ImageReusable(texture_cache, use)) {
-                V2SetSkip::skip_bail_image.fetch_add(1, std::memory_order_relaxed);
-                return false;
+            } else {
+                auto& image = texture_cache.GetImage(use.id);
+                const bool prompts_active = prompts->Active();
+                if (image.MaybePromptIcon() && prompts_active) {
+                    image.prompt_icon = u8(BbPrompts::IconOf(
+                        reinterpret_cast<const void*>(image.info.guest_address), 1024));
+                }
+                const bool reusable = V2BindImage::StageImageReusable(
+                    V2SetSkip::ImageReusable(texture_cache, use), false, prompts_active,
+                    image.prompt_atlas, image.prompt_icon,
+                    upscaler->Enabled() && upscaler->RedirectsSampled(use.id),
+                    false);
+                if (!reusable) {
+                    V2SetSkip::skip_bail_image.fetch_add(1, std::memory_order_relaxed);
+                    return false;
+                }
             }
         } else if (resource.kind == ShaderV2::DescriptorKind::StorageBuffer) {
             if (slot.has_use == 0) {
                 continue; // a null V#: the words alone decide
             }
             const V2SetSkip::BufferMemo& use = memo.buffers[slot.use];
-            if (use.ring != ~0u) {
+            if (use.ring == V2SetSkip::DirectUseRing) {
+                const RingBinding* ring =
+                    use.buffer_index != ~0u ? FindRingBinding(stage, use.buffer_index) : nullptr;
+                if (ring == nullptr && use.guest != 0) {
+                    ring = FindRingBinding(stage, use.guest);
+                }
+                // The next draw's stage A decides afresh: only the same direct binding (the
+                // guest bytes still proven stable) may reuse this descriptor. The handle too:
+                // a retired chunk's buffer can be recreated for another range at the same
+                // address, and the memo's info still names the old VkBuffer.
+                if (ring == nullptr || ring->direct != use.buffer ||
+                    ring->direct->Handle() != use.info.buffer ||
+                    ring->direct_offset != use.ring_offset || ring->size != use.ring_size) {
+                    V2SetSkip::skip_bail_buffer.fetch_add(1, std::memory_order_relaxed);
+                    return false;
+                }
+            } else if (use.ring != ~0u) {
                 const RingBinding* ring =
                     use.buffer_index != ~0u ? FindRingBinding(stage, use.buffer_index) : nullptr;
                 if (ring == nullptr && use.guest != 0) {
@@ -791,8 +937,7 @@ bool Rasterizer::V2StageReusable(DrawBindingContext& ctx, const Pipeline& pipeli
                     return false;
                 }
             } else if (use.buffer != nullptr) {
-                if (!use.reusable || scheduler.CurrentTick() != use.tick ||
-                    BbMem::cpu_change_epoch.load(std::memory_order_acquire) != use.epoch ||
+                if (!use.reusable || scheduler.CurrentTick() != use.tick || second != use.second ||
                     buffer_cache.BindingGeneration() != use.generation ||
                     buffer_cache.IsRegionGpuModified(use.guest, use.guest_size)) {
                     V2SetSkip::skip_bail_buffer.fetch_add(1, std::memory_order_relaxed);
@@ -811,23 +956,77 @@ bool Rasterizer::V2StageReusable(DrawBindingContext& ctx, const Pipeline& pipeli
 }
 
 void Rasterizer::V2ReplayStage(DrawBindingContext& ctx, const Shader::Info& stage,
-                               u32 stage_index, u32& write_index, bool& uses_dma) {
+                               u32 stage_index, u32& write_index, bool& uses_dma,
+                               bool uses_flat) {
     V2SetSkip::State& state = V2SetSkip::ThreadState();
-    V2SetSkip::StageMemo& memo = state.memo[stage_index];
+    // V2StageReusable found this memo in the same draw; the ring cannot be re-claimed between
+    // the check and here.
+    V2SetSkip::StageMemo* found =
+        V2SetSkip::FindMemo(state, stage_index, &ctx, state.pipeline, stage.pgm_hash);
+    ASSERT_MSG(found != nullptr, "v2 set skip: the memo vanished between the check and the replay");
+    if (found == nullptr) {
+        return;
+    }
+    V2SetSkip::StageMemo& memo = *found;
     // The fresh context has no entries of this stage: re-append its flat record and every
     // descriptor, then replay the per-draw side effects. The expensive lookups (Resolve,
     // FindTexture, ObtainBuffer) stay saved; only the tiny infos/writes are copied.
-    const auto flat = PrepareV2Flat(stage, stage_index);
-    ctx.set_writes.reserve(ctx.set_writes.size() + 1 + memo.slots.size());
-    ctx.set_writes.resize(ctx.set_writes.size() + 1 + memo.slots.size());
-    ctx.buffer_infos.emplace_back(flat.buffer, flat.offset, flat.size);
-    ctx.set_writes[write_index++] = vk::WriteDescriptorSet{
-        .dstBinding = ShaderV2::UserDataBinding(stage_index),
-        .dstArrayElement = 0,
-        .descriptorCount = 1,
-        .descriptorType = vk::DescriptorType::eStorageBuffer,
-        .pBufferInfo = &ctx.buffer_infos.back(),
-    };
+    const size_t flat_writes = uses_flat ? 1 : 0;
+    ctx.set_writes.reserve(ctx.set_writes.size() + flat_writes + memo.tables.size() +
+                           memo.slots.size());
+    ctx.set_writes.resize(ctx.set_writes.size() + flat_writes + memo.tables.size() +
+                          memo.slots.size());
+    if (uses_flat) {
+        const auto flat = PrepareV2Flat(stage, stage_index, FindRingStage(stage));
+        ctx.buffer_infos.emplace_back(flat.buffer, flat.offset, flat.size);
+        ctx.set_writes[write_index++] = vk::WriteDescriptorSet{
+            .dstBinding = ShaderV2::UserDataBinding(stage_index),
+            .dstArrayElement = 0,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eStorageBuffer,
+            .pBufferInfo = &ctx.buffer_infos.back(),
+        };
+    } else {
+        V2SetSkip::StageBegin(stage_index, stage.pgm_hash, stage.FlatUserData());
+    }
+    for (const V2SetSkip::TableBindingMemo& table : memo.tables) {
+        // The binder snapshots the range on every draw: a ring slot an earlier draw bound may be
+        // recycled by now, so the replay takes the snapshot again from this draw's flat record
+        // (the V# words themselves were validated by V2StageReusable). With BB_V2_STAGEA_TABLES
+        // stage A already snapped this draw's root; bind that ring copy instead.
+        const V2RootView root_view = FindV2Root(stage, table.root);
+        if (root_view.binding != nullptr && root_view.binding->size >= table.bytes &&
+            root_view.binding->offset < RingCpuOnlyRoot) {
+            ctx.constant_table_infos.emplace_back(RingHandle(root_view.binding->ring),
+                                                  root_view.binding->offset,
+                                                  root_view.binding->size);
+        } else {
+            const auto flat_ud = stage.FlatUserData();
+            VAddr address = 0;
+            if (table.root + 1 < flat_ud.size()) {
+                address = (VAddr(flat_ud[table.root]) | (VAddr(flat_ud[table.root + 1]) << 32)) &
+                          0xFFFFFFFFFFFFull;
+            }
+            auto& table_stream = buffer_cache.GetStreamBuffer();
+            const auto [mapped, table_stream_offset] =
+                table_stream.Map(table.bytes, instance.StorageMinAlignment());
+            ASSERT_MSG(mapped != nullptr, "v2 set skip: no room in the stream buffer");
+            V2BindTables::Snapshot(address, table.bytes,
+                                   std::span<u32>{reinterpret_cast<u32*>(mapped),
+                                                  table.bytes / sizeof(u32)});
+            table_stream.Commit();
+            ctx.constant_table_infos.emplace_back(table_stream.Handle(), table_stream_offset,
+                                                  table.bytes);
+        }
+        ctx.set_writes[write_index++] = vk::WriteDescriptorSet{
+            .dstBinding = Shader::AbiV2::ConstantTableBindingForSlot(
+                ShaderV2::StageSlot(stage_index), table.root),
+            .dstArrayElement = 0,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eStorageBuffer,
+            .pBufferInfo = &ctx.constant_table_infos.back(),
+        };
+    }
     for (const V2SetSkip::SlotMemo& slot : memo.slots) {
         if (slot.kind == u8(V2SetSkip::SlotKind::Sampler)) {
             // Re-ask the cache: the sampler GC may have destroyed the handle the previous draw
@@ -905,7 +1104,8 @@ void Rasterizer::V2ReplayStage(DrawBindingContext& ctx, const Shader::Info& stag
         if (slot.kind == u8(V2SetSkip::SlotKind::StorageBuffer)) {
             if (slot.has_use != 0) {
                 const V2SetSkip::BufferMemo& use = memo.buffers[slot.use];
-                if (use.ring == ~0u && use.buffer != nullptr && use.bound) {
+                if ((use.ring == ~0u || use.ring == V2SetSkip::DirectUseRing) &&
+                    use.buffer != nullptr && use.bound) {
                     ctx.bound_buffers.emplace_back(use.buffer, use.offset, use.guest_size, false,
                                                    use.guest);
                     if (InPlaceReads::Enabled()) {
@@ -921,7 +1121,21 @@ void Rasterizer::V2ReplayStage(DrawBindingContext& ctx, const Shader::Info& stag
                 }
                 ctx.buffer_infos.push_back(use.info);
             } else {
-                ctx.buffer_infos.emplace_back(VK_NULL_HANDLE, 0, vk::DeviceSize(VK_WHOLE_SIZE));
+                const bool forbid_null =
+                    ShaderV2::VsharpFmtNullOn() && !VsharpBind::CanBindSet0Null(instance);
+                if (ShaderV2::VsharpWritableOn() || ShaderV2::VsharpFmtNullOn()) {
+                    VsharpInPlace::NoteClassOutcome(VsharpInPlace::ClassKind::Null,
+                                                    ShaderV2::VsharpFmtNullOn() && !forbid_null);
+                }
+                if (forbid_null) {
+                    static constexpr u32 zero = 0;
+                    auto& stream = buffer_cache.GetStreamBuffer();
+                    const u64 zero_offset =
+                        stream.Copy(&zero, sizeof(zero), instance.StorageMinAlignment());
+                    ctx.buffer_infos.emplace_back(stream.Handle(), zero_offset, sizeof(zero));
+                } else {
+                    ctx.buffer_infos.emplace_back(VK_NULL_HANDLE, 0, vk::DeviceSize(VK_WHOLE_SIZE));
+                }
             }
             ctx.set_writes[write_index++] = vk::WriteDescriptorSet{
                 .dstBinding = slot.binding,

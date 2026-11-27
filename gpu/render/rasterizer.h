@@ -38,6 +38,12 @@ class CommandProcessor;
 #include "upscale/vk_vbao.h"
 #include "render/pipeline_cache.h"
 #include "render/scheduler.h"
+#include "render/v2_bind_tables.h"
+#include "render/v2_ready_flat.h"
+#include "render/v2_ready_gpu_prep.h"
+#include "render/v2_ready_index_block.h"
+#include "render/v2_root_cache.h"
+#include "shader/abi_v2/bindings.h"
 #include "textures/texture_cache.h"
 
 
@@ -49,6 +55,10 @@ namespace Vulkan {
 
 class GraphicsPipeline;
 class Runtime;
+class V2JitterShader;
+class V2MaterialBundleCache;
+
+bool V2InstanceMotionEnabled();
 
 namespace ShaderV2 {
 class Verifier;
@@ -66,6 +76,21 @@ public:
     [[nodiscard]] Runtime& GetRuntime() noexcept {
         return runtime;
     }
+
+    [[nodiscard]] Scheduler& GetScheduler() noexcept {
+        return scheduler;
+    }
+
+    u32 PublishReadyResources();
+    void PublishReadySubmissionInOrder();
+    void UpdateReadyMipBias();
+    void NoteConstRamDump() noexcept {
+        const_ram_used_.store(true, std::memory_order_relaxed);
+    }
+    void NoteReadyCeDump(VAddr address, u64 size);
+    void NoteStreamWrite(VAddr address, u64 size);
+    void WaitForInPlaceTick(u64 tick);
+    void WaitForInPlaceReadsOf(VAddr address, u64 size);
 
     [[nodiscard]] VideoCore::BufferCache& GetBufferCache() noexcept {
         return buffer_cache;
@@ -431,7 +456,9 @@ private:
     bool VerifyV2Dispatch(const ComputePipeline& pipeline, DrawBindingContext& ctx);
     /// Everything of a direct draw after the pipeline selection (GPU thread or stage B).
     void DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw* used_prepared,
-                    bool is_indexed, u32 index_offset);
+                    bool is_indexed, u32 index_offset, u64 ready_inv_epoch = 0,
+                    u64 ready_req_seq = 0,
+                    const Vulkan::V2Ready::IndexBlock* ready_index = nullptr);
     static bool DrawPipeWanted();
     bool UseDrawPipe() const;
     bool OnStageA() const;
@@ -451,22 +478,35 @@ private:
     /// Hands a draw (or, with `cs`, a dispatch) to the recording thread.
     void PostDraw(const Pipeline* pipeline, const PreparedDraw* used_prepared, bool is_indexed,
                   u32 index_offset, const Gcn::ComputeProgram* cs = nullptr,
-                  const IndirectDraw* indirect = nullptr);
+                  const IndirectDraw* indirect = nullptr, u64 ready_inv_epoch = 0,
+                  u64 ready_req_seq = 0,
+                  const Vulkan::V2Ready::IndexBlock* ready_index = nullptr);
     /// Everything of a direct dispatch after the pipeline selection (GPU thread or stage B).
     void DispatchRecord(const ComputePipeline* pipeline);
     /// The compute registers of the dispatch being recorded.
     const Gcn::ComputeProgram& CsRegs() const;
     static void RunDrawPacket(void* rasterizer, const u8* packet, u32 size);
     struct RingBinding;
-    void CollectRingBindings(const Shader::Info& stage, const PreparedDraw* prepared,
-                             boost::container::static_vector<RingBinding, Shader::NUM_BUFFERS>& out,
-                             const Gcn::ComputeProgram* cs = nullptr);
+    static constexpr u32 MaxRingBindings = 128;
+    void CollectRingBindings(
+        const Shader::Info& stage, const PreparedDraw* prepared,
+        boost::container::static_vector<RingBinding, MaxRingBindings>& out,
+        std::vector<u8>& v2_roots,
+        std::span<const ShaderV2::DescriptorBinding> v2_descriptors,
+        const Gcn::ComputeProgram* cs = nullptr, bool v2_stage = false, bool v2_flat = false,
+        bool v2_needs_buffers = true, const Pipeline::V2StageSummary* v2_summary = nullptr,
+        bool* v2_desc_indexed = nullptr);
     /// Stage A (BB_COPY_SKIP_SAME): the copy shader call being posted, handed to bb:CopyFilter.
     void PostCopyFilterJob(const Shader::Info& cs, u32 groups);
     /// BB_RING_DEDUP=1: CollectRingBindings' copy of guest bytes, reusing the ring's earlier copy
     /// of the same bytes (fewer writes over the bus).
     bool CopyRingDeduplicated(u32 index, VAddr address, u64 size, u64 alignment,
-                              boost::container::static_vector<RingBinding, Shader::NUM_BUFFERS>& out);
+                              boost::container::static_vector<RingBinding, MaxRingBindings>& out);
+    bool CopyRingMemoized(u32 index, VAddr address, u64 size, u64 alignment,
+                          boost::container::static_vector<RingBinding, MaxRingBindings>& out,
+                          bool probe_only = false, bool skip_lookup = false,
+                          V2RootCache* root_cache = nullptr, u64* snapshot_at = nullptr);
+    bool RingMemoOn() const;
     void TraceRingBinding(const Shader::Info& stage, u32 index, VAddr address, u64 size,
                           bool copied, bool copyable, bool constants_in_place,
                           bool hle_candidate);
@@ -498,24 +538,43 @@ private:
                            Shader::Backend::Bindings& binding, Shader::PushData& push_data,
                            bool& uses_dma, u32& write_index, const PreparedStage* prepared,
                            DrawBindingContext& ctx);
-    bool BindResources(const Pipeline* pipeline);
-    /// BB_V2_SET_SKIP: the flat user-data record of a v2 stage (a stream copy or its memo).
     struct V2FlatBinding {
         vk::Buffer buffer;
         u64 offset;
         u32 size;
+        vk::DeviceAddress address;
     };
-    [[nodiscard]] V2FlatBinding PrepareV2Flat(const Shader::Info& stage, u32 stage_index);
-    /// BB_V2_SET_SKIP: this v2 stage's binding is exactly the previous draw's.
+    struct RingStage;
+    [[nodiscard]] V2FlatBinding PrepareV2Flat(const Shader::Info& stage, u32 stage_index,
+                                              const RingStage* ring_stage);
     [[nodiscard]] bool V2StageReusable(DrawBindingContext& ctx, const Pipeline& pipeline,
                                        const Shader::Info& stage, u32 stage_index);
-    /// Re-appends that stage's descriptor infos/writes to the fresh context.
     void V2ReplayStage(DrawBindingContext& ctx, const Shader::Info& stage, u32 stage_index,
-                       u32& write_index, bool& uses_dma);
-    /// The layout transition of an image a shader reads (or writes, `is_storage`); true when
-    /// it records a barrier.
+                       u32& write_index, bool& uses_dma, bool uses_flat = true);
     bool TransitSampled(VideoCore::Image& image, const VideoCore::TextureCache::ImageDesc& desc,
                         const VideoCore::Image::Binding& binding, bool is_storage);
+    void CaptureSceneCameraConstants(const GraphicsPipeline& pipeline);
+    [[nodiscard]] bool V2MotionWanted() const;
+    void NoteV2Motion(const Pipeline& pipeline, const Shader::Info& stage,
+                      const ShaderV2::DescriptorBinding& resource, VAddr address, u64 size,
+                      u32 stride, bool table, const u8* table_bytes = nullptr,
+                      u32 table_bytes_size = 0);
+    void PrepareReadyResources(const Pipeline& pipeline, DrawBindingContext& ctx);
+    void RecordReadyBindings(const Pipeline& pipeline, DrawBindingContext& ctx);
+    bool GateReadyIndex(const GraphicsPipeline& pipeline, DrawBindingContext& ctx);
+    bool FillReadyCompactHostRow(const Pipeline& pipeline, DrawBindingContext& ctx,
+                                 const Shader::AbiV2::ReadyPushData& push, u32& out_row_id,
+                                 u64& out_rows_base);
+    bool PrepareVerifyReferenceRow(const Pipeline& pipeline, DrawBindingContext& ctx);
+    bool PrepareVerifyReferenceRowFor(const GraphicsPipeline& pipeline,
+                                      const Shader::Info::UdSnapshot* stages, u32 num_stages,
+                                      std::span<const Gcn::Buffer> vsharps,
+                                      Vulkan::V2Ready::GpuPrepDraw& prep);
+    void WaitForReadyReadsOf(VAddr address, u64 size);
+    void ReadyReadAttribution(VAddr address, u64 size, u64* chunk_tick, u64* page_tick,
+                              u64* table_tick, u64* unknown_tick, u64* tail_tick);
+    void WaitForReadyReadsOfNoSubmit(VAddr address, u64 size);
+    bool BindResources(const Pipeline* pipeline);
     static bool ForceAnisoWanted() noexcept;
     void ForceAnisotropy(Gcn::Sampler& sharp, bool is_depth) const;
     void BindSamplers(const Shader::Info& stage, const PreparedStage* prepared,
@@ -597,6 +656,19 @@ private:
     Common::SharedFirstMutex mapped_ranges_mutex;
     PipelineCache pipeline_cache;
     std::unique_ptr<DrawPreparation> draw_prep;
+    bool universal_camera_draw = false;
+    std::unique_ptr<V2JitterShader> v2_jitter_shader;
+    struct V2MotionSources {
+        std::array<float, 16> camera{}, projection{};
+        bool has_camera = false, has_projection = false, camera_sent = false, has_instance = false;
+        VAddr instance_address = 0;
+        u64 instance_size = 0;
+        u32 instance_stride = 0;
+        VAddr instance_table = 0;
+        u32 instance_table_offset = 0;
+        bool instance_table_is_draw = false;
+        bool camera_relative = false;
+    } v2_motion;
     std::unique_ptr<CameraMotion> camera_motion; // bbport: motion vectors (docs/upscaler.md)
     std::unique_ptr<SceneTargets> scene_targets;
     bool scene_started = false;
@@ -658,15 +730,20 @@ private:
         using RenderTargetInfo = std::pair<VideoCore::ImageId, VideoCore::TextureCache::ImageDesc>;
         std::array<RenderTargetInfo, Gcn::NUM_COLOR_BUFFERS> cb_descs;
         std::pair<VideoCore::ImageId, VideoCore::TextureCache::ImageDesc> db_desc;
-        boost::container::static_vector<vk::DescriptorImageInfo, Shader::NUM_IMAGES> image_infos;
-        boost::container::static_vector<vk::DescriptorBufferInfo, Shader::NUM_BUFFERS>
+        // Every stage of the draw appends to the same arrays until the descriptor set is
+        // written, and each stage may bind up to one array's worth (Shader::NUM_*): the caps
+        // cover all of them, not one stage. The v2 binder's SRT-table V#s add more buffer
+        // descriptors than the old list of the same stage had, so a pair could exceed one cap.
+        boost::container::static_vector<vk::DescriptorImageInfo,
+                                        (Shader::NUM_IMAGES + Shader::NUM_SAMPLERS) *
+                                            Shader::MaxStageTypes>
+            image_infos;
+        boost::container::static_vector<vk::DescriptorBufferInfo,
+                                        Shader::NUM_BUFFERS * Shader::MaxStageTypes>
             buffer_infos;
-        /// The guest constant tables a v2 module reads a V#'s stride from
-        /// (Shader::AbiV2::ConstantTableBinding(stage, SGPR)): separate from the buffers so the
-        /// old path's capacity is not shared with the v2 table ABI.
-        boost::container::static_vector<vk::DescriptorBufferInfo, Shader::NUM_USER_DATA_REGS>
-            constant_table_infos;
-        boost::container::static_vector<VideoCore::ImageId, Shader::NUM_IMAGES> bound_images;
+        boost::container::static_vector<VideoCore::ImageId,
+                                        Shader::NUM_IMAGES * Shader::MaxStageTypes>
+            bound_images;
         struct BoundBuffer {
             const VideoCore::Buffer* buffer;
             u64 offset;
@@ -674,7 +751,8 @@ private:
             bool is_written;
             VAddr guest = 0; ///< the game's address it binds (0: not the game's memory)
         };
-        boost::container::static_vector<BoundBuffer, Shader::NUM_BUFFERS> bound_buffers;
+        boost::container::static_vector<BoundBuffer, Shader::NUM_BUFFERS * Shader::MaxStageTypes>
+            bound_buffers;
         /// BB_SHADER_V2=verify2: the sampled image, view and layout each path actually put into
         /// its descriptor, in image_infos order (diagnostic; empty otherwise).
         struct SampledView {
@@ -698,6 +776,28 @@ private:
         u32 set_write_index{};
         Pipeline::DescriptorWrites set_writes;
         Shader::PushData push_data;
+        Shader::AbiV2::ModPushData mod_push{};
+        Shader::AbiV2::BindlessPushData bindless_push{};
+        bool bindless_descriptor_written{};
+        std::array<u64, Shader::AbiV2::TableEntries> table_address{};
+        std::array<u32, Shader::AbiV2::TableEntries> table_size{};
+        std::array<std::shared_ptr<V2MaterialBundleCache>, Shader::MaxStageTypes>
+            material_bundles{};
+        bool table_complete{};
+        u32 table_row = ~0u;
+        Vulkan::V2Ready::IndexBlock ready_index{};
+        Vulkan::V2Ready::AuxIndexBlock ready_aux_index{};
+        Vulkan::V2Ready::ReservedFlatRow ready_flat_row{};
+        Vulkan::V2Ready::GpuPrepDraw gpu_prep{};
+        boost::container::static_vector<vk::DescriptorBufferInfo, Shader::NUM_USER_DATA_REGS * Shader::MaxStageTypes>
+            constant_table_infos;
+        void ClearDescriptorWrites() {
+            set_write_index = 0;
+            set_writes.clear();
+            buffer_infos.clear();
+            constant_table_infos.clear();
+            image_infos.clear();
+        }
         // bbport: bindings point at their description instead of copying it (a hot spot): into
         // image_desc_cache for memoized lookups (pinned for the current BindTextures call), else
         // into image_desc_storage.
@@ -858,14 +958,25 @@ private:
         VAddr address;
         u32 ring;   ///< 0: stage A's constant_ring, 1 + n: resolve worker n's
         u32 always_note; ///< resolve workers: note the read even when copied (HLE compute)
+        const VideoCore::Buffer* direct = nullptr;
+        u64 direct_offset = 0;
     };
     static constexpr u64 RingPending = ~0ull;    ///< stage A left the copy to a resolve worker
     static constexpr u64 RingNotCopied = ~1ull;  ///< the worker left it to stage B (ObtainBuffer)
+    static constexpr u64 RingInPlaceDirect = ~2ull;
+    static constexpr u64 RingDirect = ~3ull;
+    static constexpr u64 RingCpuOnlyRoot = ~4ull;
+    static constexpr VAddr RingRootRingOnly = ~VAddr{0};
+    static constexpr u32 FlatRingIndex = ~0u;
+    static constexpr u32 V2RootRingBase = 0xC0;
     /// Stage 2 (resolve workers): checks and copies the constants stage A left pending in a packet.
     static void ResolvePacket(void* context, u8* packet, u32 size, u64 number, u32 worker);
     std::vector<std::unique_ptr<ConstantRing>> worker_rings; ///< one per resolve worker
     [[nodiscard]] vk::Buffer RingHandle(u32 ring) const {
         return ring == 0 ? constant_ring->Handle() : worker_rings[ring - 1]->Handle();
+    }
+    [[nodiscard]] vk::DeviceAddress RingAddress(u32 ring) const {
+        return ring == 0 ? constant_ring->Address() : worker_rings[ring - 1]->Address();
     }
     /// Stage A: the newest draw pipe packet that reads guest memory, hashed per granule: 256 bytes
     /// for bindings up to 4 KiB, 16 KiB up to 256 KiB, 1 MiB above (a note costs a few granules,
@@ -982,6 +1093,7 @@ private:
         }
     };
     PendingReads pending_reads;
+    std::atomic<bool> const_ram_used_{false};
     /// Stage B: the bindings it gave the GPU where they are (not stream copies), by the packet
     /// that bound them (BufferCache::in_place_read_hook). A dump over memory only stage B read
     /// (copied) waits for stage B, not for the GPU (the laptop: ~30 GPU waits a second, 35 % of
@@ -998,6 +1110,40 @@ private:
     std::unique_ptr<std::array<PacketTick, 1u << 16>> packet_ticks =
         std::make_unique<std::array<PacketTick, 1u << 16>>();
     PendingReads pending_write_table; ///< the same per granule for GPU writes queued (NotePendingGpuWrite)
+    struct RingMemoEntry {
+        VAddr address = 0;
+        u64 size = 0;
+        u64 epoch = 0;
+        u64 generation = 0;
+        u64 tick = 0;
+        u64 at = 0;
+        u64 stream_write = 0;
+    };
+    std::unique_ptr<RingMemoEntry[]> ring_memo;
+    u32 ring_memo_bits = 0;
+    std::unique_ptr<std::array<boost::container::static_vector<RingBinding, MaxRingBindings>,
+                               Shader::MaxStageTypes>>
+        post_draw_rings;
+    static constexpr u32 RingMemoShadowBytes =
+        static_cast<u32>(VideoCore::BufferCache::STREAM_THRESHOLD);
+    std::unique_ptr<u8[]> ring_memo_shadow;
+    std::unique_ptr<u8[]> ring_memo_verify_now;
+    u32 ring_memo_shadow_slots = 0;
+    u64 ring_memo_verify_checked = 0, ring_memo_verify_bad = 0;
+    static bool RingMemoVerifyOn();
+    struct StreamWrite {
+        VAddr begin = 0, end = 0;
+        u64 seq = 0;
+    };
+    static constexpr u32 StreamWriteSlots = 256;
+    std::array<StreamWrite, StreamWriteSlots> stream_writes{};
+    u64 stream_write_seq = 0;
+    bool StreamWroteSince(VAddr address, u64 size, u64 seq) const;
+    u64 ring_memo_hits = 0, ring_memo_misses = 0, ring_memo_stale = 0, ring_memo_ring_old = 0,
+        ring_memo_full = 0, ring_memo_saved = 0;
+    u32 ring_memo_printed = 0;
+    V2RootCache v2_root_cache;
+    std::array<std::vector<u32>, Shader::Info::MaxUdSnapshots> fallback_flat_ud{};
     /// Copies into guest memory by the command processor since the GPU last ran everything
     /// (a ring; `copies_begin`..`copies_end` bounds them all, empty when begin >= end).
     struct CopyIntoMemory {
@@ -1008,6 +1154,7 @@ private:
     VAddr copies_begin = ~VAddr{0}, copies_end = 0;
     void SyncProgramWrites(VAddr address, u64 size);
     u64 untracked_reads_packet = 0; ///< newest packet reading guest memory it does not list
+    u64 ready_reads_packet = 0;
     /// Newest ordered task reading guest memory (RunInOrder): read on the recording thread when it
     /// runs, so a dump over it waits for the recording thread only, never for the GPU (the frame's
     /// OnSubmit task made every later dump wait for the GPU: Deck 12 % of stage A, laptop 35 %).
@@ -1023,9 +1170,72 @@ private:
         const Shader::Info* info;
         const RingBinding* bindings;
         u32 count;
+        const u8* roots = nullptr;
+        u32 root_size = 0;
+        bool indexed_by_v2_desc = false;
     };
     std::array<RingStage, Shader::MaxStageTypes> ring_stages{};
     u32 num_ring_stages = 0;
+    const RingStage* FindRingStage(const Shader::Info& stage) const {
+        for (u32 i = 0; i < num_ring_stages; ++i) {
+            if (ring_stages[i].info == &stage) {
+                return &ring_stages[i];
+            }
+        }
+        return nullptr;
+    }
+    struct V2RootView {
+        const RingBinding* binding = nullptr;
+        const u8* data = nullptr;
+        u32 size = 0;
+    };
+    [[nodiscard]] V2RootView FindV2Root(const Shader::Info& stage, u32 root) const {
+        if (root >= Shader::NUM_USER_DATA_REGS) {
+            return {};
+        }
+        for (u32 i = 0; i < num_ring_stages; ++i) {
+            const RingStage& ring_stage = ring_stages[i];
+            if (ring_stage.info != &stage) {
+                continue;
+            }
+            for (u32 j = 0; j < ring_stage.count; ++j) {
+                const RingBinding& binding = ring_stage.bindings[j];
+                if (binding.index != V2RootRingBase + root) {
+                    continue;
+                }
+                V2RootView view{&binding, nullptr, binding.size};
+                if (binding.address != RingRootRingOnly && ring_stage.roots != nullptr &&
+                    binding.address + binding.size <= ring_stage.root_size) {
+                    view.data = ring_stage.roots + binding.address;
+                }
+                return view;
+            }
+            return {};
+        }
+        return {};
+    }
+    u32 CollectV2StagedTables(const RingStage* ring_stage,
+                              std::span<V2BindTables::StagedTable> out) const {
+        if (ring_stage == nullptr) {
+            return 0;
+        }
+        u32 count = 0;
+        for (u32 j = 0; j < ring_stage->count && count < out.size(); ++j) {
+            const RingBinding& binding = ring_stage->bindings[j];
+            if (binding.index < V2RootRingBase ||
+                binding.index >= V2RootRingBase + Shader::NUM_USER_DATA_REGS ||
+                binding.address == RingRootRingOnly || ring_stage->roots == nullptr ||
+                binding.address + binding.size > ring_stage->root_size ||
+                binding.size == 0) {
+                continue;
+            }
+            out[count++] = {binding.index - V2RootRingBase,
+                            ring_stage->roots + binding.address, binding.size};
+        }
+        return count;
+    }
+    void CollectV2FlatRecord(const Shader::Info& stage, u64 alignment,
+                             boost::container::static_vector<RingBinding, MaxRingBindings>& out);
     /// bbport: the vertex stream V#s of the packet being recorded (stage B; empty elsewhere).
     std::span<const Gcn::Buffer> packet_vsharps;
     const RingBinding* FindRingBinding(const Shader::Info& stage, u32 index) const {
@@ -1035,7 +1245,7 @@ private:
                     if (ring_stages[i].bindings[j].index == index) {
                         // Left to stage B by its resolve worker: bound as without a ring.
                         const auto& binding = ring_stages[i].bindings[j];
-                        return binding.offset >= RingNotCopied ? nullptr : &binding;
+                        return binding.offset >= RingCpuOnlyRoot ? nullptr : &binding;
                     }
                 }
                 return nullptr;
@@ -1046,15 +1256,19 @@ private:
     /// The same, for the v2 binder: it rebuilds a V# from user data, so it knows the guest range
     /// the old path's buffer index would name, not that index. The copied size can differ from
     /// the V# the module reads (the ring holds at least the clamped range from the address).
-    const RingBinding* FindRingBinding(const Shader::Info& stage, VAddr address) const {
+    const RingBinding* FindRingBinding(const Shader::Info& stage, VAddr address,
+                                       u64 min_size = 0) const {
         for (u32 i = 0; i < num_ring_stages; ++i) {
             if (ring_stages[i].info != &stage) {
                 continue;
             }
             for (u32 j = 0; j < ring_stages[i].count; ++j) {
                 const auto& binding = ring_stages[i].bindings[j];
-                if (binding.address == address) {
-                    return binding.offset >= RingNotCopied ? nullptr : &binding;
+                if (binding.index >= V2RootRingBase) {
+                    continue;
+                }
+                if (binding.address == address && binding.size >= min_size) {
+                    return binding.offset >= RingCpuOnlyRoot ? nullptr : &binding;
                 }
             }
             return nullptr;
@@ -1063,9 +1277,11 @@ private:
     }
     /// The v2 binder's storage buffer arm (render/v2_bind_buffer.cpp): a read-only V# of the
     /// plan, bound from the constant-ring copy or the BufferCache like the old path.
-    void BindV2Buffer(const Pipeline& pipeline, const Shader::Info& stage,
-                      std::span<const u32> flat, const ShaderV2::DescriptorBinding& resource,
-                      u32& set_write_index, const PreparedStage* prepared,
+    void BindV2Buffer(const Pipeline& pipeline, const Shader::Info& stage, std::span<const u32> flat,
+                      const ShaderV2::DescriptorBinding& resource, u32 desc_index,
+                      const RingBinding* const* ring_by_desc, u32& set_write_index,
+                      const PreparedStage* prepared,
+                      std::span<const V2BindTables::StagedTable> staged,
                       DrawBindingContext& ctx);
     /// The compute slice's V# and GDS arms (render/v2_bind_compute.cpp): a dispatch's V# may be
     /// written, so it follows the old compute path's write tracking rather than the draw binder.

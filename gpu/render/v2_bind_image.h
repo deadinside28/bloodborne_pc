@@ -24,7 +24,72 @@ struct SamplerChoice {
 /// (Plan::GatherLevelZeroSampler). The extra LOD bias the upscaler adds to scene textures is
 /// kept off depth-compare samplers (the old path's BindSamplers does the same) and off the
 /// gather clone, whose explicit LOD 0 must stay exact.
+///
+/// `surface_uv` is the descriptor's flag (every sample of the S# takes interpolated surface UVs):
+/// a screen buffer, a LUT or a shadow map sampled through the same draw does not get the bias,
+/// which would blur it instead of restoring detail.
 [[nodiscard]] SamplerChoice PrepareSampler(u32 usage, u32 sampler_edits, Gcn::Sampler sharp,
-                                           bool depth, float extra_lod_bias);
+                                           bool depth, float extra_lod_bias,
+                                           bool surface_uv = true);
+
+/// The view and layout a resolved guest image slot binds, after checking button-prompt
+/// replacements and the active upscaler's UI/display redirect (the same precedence as the old
+/// path's BindTextures). `overridden` says a host image took the guest image's place for this
+/// draw, so the stage's descriptor-set skip memo must not replay it.
+template <typename View, typename Layout>
+struct SampledImageChoice {
+    View view{};
+    Layout layout{};
+    bool overridden = false;
+};
+
+/// Resolves which view and layout one v2 image slot binds. Storage images always keep their guest
+/// view; sampled images take a button-prompt atlas/icon view first (skipping `transit_guest`, as
+/// BindTextures does), otherwise run `transit_guest` on the guest image and let the active
+/// upscaler redirect a display-pass UI texture (`inf_redirect` before `upscaler_redirect`).
+template <typename View, typename Layout, typename AtlasFn, typename IconFn, typename TransitFn,
+          typename InfRedirectFn, typename UpscalerRedirectFn>
+[[nodiscard]] SampledImageChoice<View, Layout> ResolveImageSlot(
+    bool storage, bool prompts_active, u8 prompt_atlas, u8 prompt_icon, Layout prompt_layout,
+    AtlasFn&& atlas_fn, IconFn&& icon_fn, TransitFn&& transit_guest, InfRedirectFn&& inf_redirect,
+    UpscalerRedirectFn&& upscaler_redirect) {
+    if (!storage && prompts_active) {
+        if (prompt_atlas != 0) {
+            if (View atlas = atlas_fn(); static_cast<bool>(atlas)) {
+                return {atlas, prompt_layout, true};
+            }
+        }
+        if (prompt_icon != 0) {
+            if (View icon = icon_fn(); static_cast<bool>(icon)) {
+                return {icon, prompt_layout, true};
+            }
+        }
+    }
+    auto [view, layout] = transit_guest();
+    if (!storage) {
+        if (inf_redirect(view, layout) || upscaler_redirect(view, layout)) {
+            return {view, layout, true};
+        }
+    }
+    return {view, layout, false};
+}
+
+/// Whether a memoized sampled-image slot may be replayed by V2SetSkip without running
+/// BindV2Descriptors again (mirrors Rasterizer::TextureSetReusable). Even if the previous draw
+/// bound the plain guest image (`!overridden`), a draw where prompts or an upscaler UI/display
+/// redirect are now active must take the full bind path so the replacement view and its barrier
+/// are recorded.
+[[nodiscard]] constexpr bool StageImageReusable(bool cache_reusable, bool overridden,
+                                                bool prompts_active, u8 prompt_atlas,
+                                                u8 prompt_icon, bool upscaler_redirects,
+                                                bool inf_redirects) noexcept {
+    if (!cache_reusable || overridden) {
+        return false;
+    }
+    if (prompts_active && (prompt_atlas != 0 || prompt_icon != 0)) {
+        return false;
+    }
+    return !upscaler_redirects && !inf_redirects;
+}
 
 } // namespace Vulkan::V2BindImage

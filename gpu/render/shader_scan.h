@@ -56,4 +56,5 @@ using ProgramVisitor = void (*)(void* context, const Program& program, std::span
 int ScanGame(const char* game_dir, const char* out_csv, ProgramVisitor visitor = nullptr,
              void* context = nullptr);
 
+
 } // namespace BbShaderScan

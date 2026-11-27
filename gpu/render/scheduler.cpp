@@ -3,6 +3,7 @@
 #include "bbport_timeline.h"
 #include "shim/bb_env.h"
 #include "render/scheduler.h"
+#include "render/multi_draw.h"
 #include "render/vk_low_latency.h"
 
 #include <algorithm>
@@ -170,6 +171,13 @@ Scheduler::~Scheduler() {
     }
 }
 
+MultiDrawState& Scheduler::GetMultiDrawState() {
+    if (!multi_draw_state) [[unlikely]] {
+        multi_draw_state = std::make_unique<MultiDrawState>();
+    }
+    return *multi_draw_state;
+}
+
 void Scheduler::BeginRendering(const RenderState& state) {
     if (is_rendering && render_state == state) {
         return;
@@ -182,6 +190,7 @@ void Scheduler::BeginRendering(const RenderState& state) {
     }
     resume_rendering = false;
     EndRendering();
+    InvalidatePassDedup();
     CarrySuspend(false);
     is_rendering = true;
     render_state = state;
@@ -248,6 +257,10 @@ void Scheduler::EndRendering() {
     }
     CarrySuspend(true);
     is_rendering = false;
+    InvalidatePassDedup();
+    if (pass_end_observer != nullptr) {
+        pass_end_observer(__builtin_return_address(0));
+    }
     Record([](vk::CommandBuffer cmdbuf) { cmdbuf.endRendering(); });
     CarryResume(false);
 }
@@ -457,6 +470,7 @@ void Scheduler::MaybeSplit() {
     // Everything else (pipeline, vertex and index buffers, descriptors, push constants) every
     // draw and dispatch records itself.
     dynamic_state.Invalidate();
+    InvalidateCommandDedup();
     CarryResume(false);
 }
 
@@ -645,6 +659,7 @@ void Scheduler::LeaveDirectSegment() {
     segment_bytes = 0;
     active_worker.store(current_segment % workers.size(), std::memory_order_relaxed);
     dynamic_state.Invalidate();
+    InvalidateCommandDedup();
     CarryResume(false);
 }
 
@@ -832,6 +847,7 @@ void Scheduler::AllocateWorkerCommandBuffers() {
 
     // Invalidate dynamic state so it gets applied to the new command buffer.
     dynamic_state.Invalidate();
+    InvalidateCommandDedup();
 
 }
 
@@ -908,6 +924,7 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
         on_submit(info);
     }
     EndRendering();
+    InvalidatePassDedup();
     CarrySuspend(false);
     if (auto* profiler = GpuProfiler::Get(); profiler && profiler->Records(this)) {
         // Until the next submission's first timestamp: mostly the GPU waiting for it.
@@ -965,6 +982,7 @@ void Scheduler::SubmitAsync(SubmitInfo& info) {
         on_submit(info);
     }
     EndRendering();
+    InvalidatePassDedup();
     CarrySuspend(false);
     if (auto* profiler = GpuProfiler::Get(); profiler && profiler->Records(this)) {
         if (std::exchange(frame_end_submission, false)) {

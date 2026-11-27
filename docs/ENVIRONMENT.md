@@ -7,7 +7,7 @@ at its start (`Environment:` in the log) and warns about `BB_*` names it does no
 `=1: ...` / `=0: ...` / `=N: ...` say what that value does; `set: ...` means any value
 turns it on (even `0`).
 
-## Settings (87)
+## Settings (89)
 
 What players and the launchers set. The menu, bbport.ini and the launcher write most of them; set one by hand to override them.
 
@@ -24,6 +24,7 @@ What players and the launchers set. The menu, bbport.ini and the launcher write 
 | `BB_CONTENT_SKU` | =full / ...: the content profile run.py prepares |
 | `BB_CURSOR` | =0: the system's mouse cursor instead of the port's |
 | `BB_DECK_DESKTOP_INPUT` | =1: keep keyboard and mouse on a Steam Deck in game mode |
+| `BB_DEFERRED_PIPELINES` | =0: a new pipeline compiles on the GPU command thread (the game waits) instead of on workers while the draws behind it are decoded |
 | `BB_DISPLAY` | =N: the monitor to open the window on |
 | `BB_DLSS` | =0: no DLSS even on NVIDIA RTX |
 | `BB_DMEM_EXTRA_MB` | =N (0-2048, default 512): direct memory beyond the PS4's for the port's extras |
@@ -50,6 +51,7 @@ What players and the launchers set. The menu, bbport.ini and the launcher write 
 | `BB_GPU_PROFILE` | =1: GPU profiler: time per labelled pass in the log (the launcher's) |
 | `BB_HDR` | =1: HDR output allowed |
 | `BB_HUD_ANCHOR` | =0: on wide screens the HUD stays in the 16:9 middle |
+| `BB_INF_TAA_JITTER` | =1: inFAMOUS TAA replacement: Halton(2,3) scene viewport jitter + FSR; =2: FSR only (diagnostic); =3/4: constant +0.5 px X/Y viewport test, native TAA; =game (5): FSR gets the game's own two-phase projection jitter (no port shift); off |
 | `BB_INTEL_TONEMAP_FIX` | =0 / 1: Intel CPU tone mapping fix patch off / on (default on on Intel) |
 | `BB_JITTER` | =0 / 1: upscaler camera jitter (the menu's) |
 | `BB_JUMP_GAP_MS` | =N (default 70): pause around a keyboard jump while running |
@@ -101,7 +103,7 @@ What players and the launchers set. The menu, bbport.ini and the launcher write 
 | `BB_UPSCALE_PRESET` | the upscaler quality preset (the menu's) |
 | `BB_USER_NAME` | the PS4 user name (default Hunter) |
 
-## Tuning (245)
+## Tuning (345)
 
 Defaults to change on a machine where they misbehave, workarounds, and switches that turn a fix off for comparison.
 
@@ -116,11 +118,13 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_AUTO_NOHIZ` | =0 (run.sh): no automatic RADV_DEBUG=nohiz on the GPUs that need it |
 | `BB_AVPLAYER_ASYNC_READY` | =1: movie StateReady on the controller thread, as before (crashed at 200+ FPS) |
 | `BB_BDA_DEDICATED_MB` | =N: buffers with GPU addresses get dedicated memory from N MiB |
+| `BB_BINDLESS_READY_TICK` | on by default since 2026-11-21, =0 disables (with BB_V2_READY): Ready draws also keep the bindless retire tick current (RecordReadyBindings and PublishReadyResources call NotifyTick), so a view or sampler released while the GPU is still behind retires at the recording tick instead of a frozen one and its set-1 slot is not handed out again until the GPU passes it; a guest view released by the deferred image cleanup keeps its descriptor until Collect clears it, and ReleaseExternalView invalidates the memos that cached its slot |
 | `BB_BIND_MEMO` | =0: every resource binding takes the full path (no memo) |
 | `BB_BREADCRUMBS` | =0: no GPU breadcrumbs (what the GPU was drawing at a hang) |
 | `BB_CAMERA_CUT` | =<distance>,<degrees> (default 2,45): camera jump that resets upscaler history; 0: off |
 | `BB_CHUNK_TEXTURES` | =0: texture data copied instead of read in place from guest memory chunks |
 | `BB_CHUNK_UPLOADS` | =0: uploads through CPU staging instead of binding guest memory in place |
+| `BB_CMD_DEDUP` | =0 (default 1): disable epoch-scoped deduplication of redundant graphics pipeline, push-constant, vertex-input and vertex/index-buffer commands |
 | `BB_COMMIT_IMPORT_LOCKED` | =1: guest memory commits import under the lock |
 | `BB_COMPUTE_RELEASE_FLUSH` | =0: work before a compute release waits for the rest of the frame |
 | `BB_CONSTANTS_IN_PLACE` | =1: shader constants bound in place from guest memory instead of copied |
@@ -140,6 +144,8 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_CP_FASTPATH` | =0: off (default on): batched PM4 walk for register packets and padding; =verify: compare every register write with the regular path |
 | `BB_DEAD_IMAGES` | =0: images of freed memory left to the collector instead of dropped on the GPU thread |
 | `BB_DEAD_IMAGES_LATE` | set: dead images dropped at the frame's end only, as before |
+| `BB_DEDUP_SET0` | =1 (default 0): compare non-empty set-0 push descriptor writes against the previous draw in the same render pass |
+| `BB_DEFERRED_PIPELINE_THREADS` | =N: threads compiling the pipelines the game needs at once (default 2: they share one malloc arena) |
 | `BB_DETILE_SKIPPED` | =1: texture levels the quality setting leaves out are still detiled and read |
 | `BB_DIRECT_IMPORT_LOCKED` | =1: direct memory imports under the lock |
 | `BB_DIRECT_MEMORY_ACCESS` | =1: shadPS4's direct memory access mode of the shader translator |
@@ -148,6 +154,7 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_DRAW_PIPE` | =0 / N: the draw pipeline off, or its depth |
 | `BB_DRIVER_PCACHE` | =0: no driver VkPipelineCache on disk (user/cache/<serial>/driver.pcache) |
 | `BB_DRIVER_PCACHE_MAX_MB` | =N (512): the driver cache data's limit in MiB (0: no limit) |
+| `BB_FAST_DRAW_STATE` | =0: the draw's dynamic state (viewports, depth/stencil, blend, cull) is rebuilt at every draw even when its registers did not change; =verify: every reused state is checked against a rebuild without recording it (mismatches must be 0); =pipeline: a reused state is keyed on the pipeline pointer, as before the colour write masks (every pipeline switch rebuilds it) |
 | `BB_FAST_WRITER_FAULTS` | =1: fast path for guest write faults (off: a device loss on a GTX 1050) |
 | `BB_FAULT_WINDOW` | =KiB: window unprotected around a guest write fault (default 256) |
 | `BB_FFX_OWN_SHADERS` | =0: FSR frame generation with the packaged shaders instead of the port's own |
@@ -167,12 +174,18 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_FSR4_LINEAR` | =0: FSR 4 gets the encoded frame as before |
 | `BB_FSR4_OPT` | =0: FSR 4 v07 passes without the optimized set (opt/) |
 | `BB_FX_INIT_CLEAR` | =0: the effect buffers' initialization clears through the game's path |
+| `BB_GAME_VK_DIRECT` | =1: the game's own GX threads record their draws into their own Vulkan secondaries (needs BB_V2_READY=1; BB_V2_GPU_FLAT_PREP, BB_V2_READY_FLAT_ROOTS, BB_V2_READY_TSHARP_INDEX, BB_V2_JITTER_SHADER, BB_GAME_VK_DIRECT_HW_VFETCH and BB_GAME_VK_DIRECT_MOTION_DYNAMIC turn on with it unless set to 0). A published pipeline must have no fixed-function vertex input, so by default it uses dynamic vertex input (BB_GAME_VK_DIRECT_HW_VFETCH=1); with =0 the catalog names a pulled twin of each Ready pipeline while the inline draw itself keeps the hardware vertex fetch (BB_V2_READY_VERTEX_PULL=1 forces the old every-selection pull). =verify: each recorded span is not executed; the GPU thread walks its packets through the ordinary path (which selects the pulled form too when HW_VFETCH=0, so the spans reach the catalog) and compares the walk's registers with the span's recorded delta (the draw pipe stays off in this mode unless BB_DRAW_PIPE is set explicitly, so the ordinary path is what draws) |
+| `BB_GAME_VK_DIRECT_HW_VFETCH` | =0 (default 1 with BB_GAME_VK_DIRECT): publish and record non-pulled Ready pipelines in BB_GAME_VK_DIRECT secondaries using dynamic vertex input (VK_EXT_vertex_input_dynamic_state) and in-place vertex buffer bindings instead of pulled catalog twins (=0 restores pulled catalog twins) |
+| `BB_GAME_VK_DIRECT_MOTION_DYNAMIC` | =0 (default 1 with BB_GAME_VK_DIRECT): record dynamic motion-vector draws (skeletons/instanced) in D1, reading motion_param from ReadyGpuDrawRow and filling it on the GPU thread before prep dispatch (=0 disables) |
+| `BB_GAME_VK_DIRECT_NONREADY_ADMIT` | =1 (default 0): admit Ready stages whose CE-tainted roots are GPU-only constant tables (not T#/S#, formatted V#, motion V#, or pulled vertex fetch roots read on CPU) |
 | `BB_GARLIC_VRAM` | =0 / 1: VRAM copies of the game's GPU memory off / on (default: on discrete GPUs) |
+| `BB_GCN_NAN` | =1: the PS4 GPU's rules for NaN and infinity in shaders (min/max/med3, the clamp modifier, legacy MAC/MAD, clamped rcp/rsq, negated compares) |
 | `BB_GC_BUDGET_MB` | =N: texture cache budget in MiB, as on integrated GPUs |
 | `BB_GC_IDLE_SECONDS` | =N (default 20): unused textures evicted after N seconds |
 | `BB_GC_LIVE_BUDGET` | =0: texture cache marks from the startup budget instead of the driver's current one |
 | `BB_GC_PRESSURE_IDLE_SECONDS` | =N (default 5): the same under memory pressure |
 | `BB_GC_SMALL_MARKS` | =P,C: pressure and critical marks in percent on small cards |
+| `BB_GPL_LTO` | =1 (default 0): retain link-time optimization info in GPL libraries and allow LINK_TIME_OPTIMIZATION_BIT_EXT linking |
 | `BB_GPU_COMMAND_WRITES` | =0: GPU command writes not done in place |
 | `BB_GPU_DATA_CHECK` | =0: GPU-written data not checked before CPU reads (#122) |
 | `BB_GPU_LABELS` | =1: GPU-written labels (default off: no gain in the 2026-11-02 A/B, suspected #32) |
@@ -218,6 +231,7 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_IMPORT_OVERLAP_MB` | =N: overlap budget of lazy imports |
 | `BB_IMPORT_PARALLEL` | (Linux) =0: shader recipe import translates in one process (the old path); =1 (default): every available CPU |
 | `BB_IMPORT_THREADS` | (Linux) =N (1-16): processes translating shader recipes at start (default: available CPUs minus one, at most 12) |
+| `BB_INDEX_REBASE` | =0 (default 1): disable rebasing aligned bindIndexBuffer offsets into drawIndexed firstIndex |
 | `BB_INDIRECT_GUARD` | =0: indirect draw and dispatch counts used as the game gives them |
 | `BB_INDIRECT_GUARD_MAX` | =N (default 4M): indirect dispatch groups allowed in all |
 | `BB_INDIRECT_GUARD_MAX_VERTICES` | =N (default 64M): indirect draws over this run nothing |
@@ -281,6 +295,7 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_PAGED_READ_RANGES` | =0: a paged read waits for a barrier after any buffer write (not only one over its range) |
 | `BB_PENDING_SUMMARY` | =0: pending checks without the summary level |
 | `BB_PIPELINE_CACHE` | =0: no pipeline cache on disk |
+| `BB_PIPELINE_DRAW_MEMO` | =0: a draw whose stage descriptors and programs still match the last selection runs its stage matches again; =2: the draw memo is checked against the full selection |
 | `BB_PIPELINE_MEMO` | =0: every draw selects its pipeline in full; =2: the remembered selection is checked against the full one |
 | `BB_PIPE_SIGNALS` | =0: the frame's cache work on the GPU thread instead of the recording thread |
 | `BB_PIPE_SPIN_US` | =N: microseconds the draw pipe's threads spin before sleeping |
@@ -296,6 +311,9 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_READBACKS` | =0 / 1 / 2: GPU readbacks off / relaxed (default) / precise |
 | `BB_READBACK_LINEAR` | =1: linear images read back to guest memory |
 | `BB_READBACK_QUEUE` | =0: no separate queue for readbacks |
+| `BB_READY_UNKNOWN_SCOPED` | =1: a CPU fallback command write waits for a queued Ready draw with unresolved reads (unknown_tick) only when the write range has at least one 64 KiB page backed in the Ready page table; outside that window no Ready module - resolved or not - can read the bytes, so the write does not wait (default off: the old global wait) |
+| `BB_READY_VALUE_REGISTRY` | =shadow (default off, with BB_V2_READY): the by-value T#/S# registry runs beside the command-processor admission scan and changes no decision; it derives each T#/S# Ready specialization from the resolved sharp words, caches it (growing, never evicting) together with the GPU registration memo keyed by table epoch/invalidation epoch/written-target generation/registration sequence, registers the CP's CB/DB render targets once per changed register signature, and prints hit rate, derivation mismatches, lookup cost and unique counts per window; off adds only cached-bool checks and no table work to the scan |
+| `BB_READY_WAIT_PIPE` | on by default since 2026-11-21, =0 disables (with BB_V2_READY_TRAP_TABLES): a trap write that finds the draw pipe busy (a draw committed but not recorded yet, so its reads are not in the table; this includes the case where the newest matching read found is an older draw the GPU already finished) asks the producer for an ordered flush task and waits for it before looking again and lifting the trap; =0 keeps the old early return that let the store land under a draw still being recorded |
 | `BB_REGS_FULL_RESET` | set: the whole register file reset, as before |
 | `BB_RENDER_RESOURCE_CACHE_MB` | =N (160: the game's own): the game's render resource cache size |
 | `BB_REPAIRED_DRAWS` | =1: repaired command buffers still draw |
@@ -307,6 +325,9 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_SCENE_STENCIL_ZERO` | =0: no depth proxies where stencil export is missing, the scene stays native |
 | `BB_SCENE_UPSIZE` | =0: a scene larger than native drawn at the native size |
 | `BB_SCENE_WITHOUT_UI` | =0: cinematics without a UI pass are not finished as scenes |
+| `BB_SHADER_PRECOMPILE_GPL` | =1 / =0 (default 1): VK_EXT_graphics_pipeline_library precompilation and fast-linking (=0 also disables enabling the Vulkan GPL extension on the device) |
+| `BB_SHADER_PRECOMPILE_SYNC` | =1 / =0 (default 0): force synchronous ShaderScanner precompilation even on cold start when gpl_spirv_cache.bin is missing or invalid (default: cold start runs asynchronously in the background) |
+| `BB_SHADER_RECIPES_V2` | =0: disable v2 shader recipe import |
 | `BB_SHADOWS` | =1: shadow copies of written buffers on discrete GPUs |
 | `BB_SKIP_EMPTY_DRAWS` | =1 (experiment): draws that write nothing are left out |
 | `BB_SKIP_NOOP_DRAWS` | =1: draws without effect left out (#352, no gain measured) |
@@ -319,6 +340,7 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_SUBMIT_AHEAD` | =N (default 2): a frame's first submissions go straight to the GPU |
 | `BB_SUBMIT_LOCK` | =frame: a frame's last submission decoded under the lock |
 | `BB_SWAPCHAIN_IMAGES` | =N: swapchain images |
+| `BB_SYNC_DEPTH_ONLY_PIPELINES` | =0: off (default 1): disable async pipeline skip (AsyncSkippable) for depth-only passes (mrt_mask == 0) so single-shot static shadow cascades compile/wait synchronously instead of being skipped |
 | `BB_TEXTURE_HELPER` | =0 / 1: spinning texture helper thread (default: with cores to spare) |
 | `BB_TEXTURE_UPLOAD_MB_PER_FRAME` | =N (default 32, 0 off): texture bytes uploaded a frame before new textures start small |
 | `BB_THD_AUTH` | The Hunter's Dream account service URL |
@@ -331,6 +353,82 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_TILE_BIND_VRAM` | =0: tiled data read in place over the bus instead of from a VRAM copy |
 | `BB_TIMELINE_POLL_US` | =N (default 50): timeline semaphore poll interval |
 | `BB_UNIFIED_MEMORY` | =1 / 0: treat the GPU as unified memory or not (over the device type) |
+| `BB_V2_ACCESS_WORDS` | =1 (default 0): a multi-dword buffer or scalar load/store of the plain V# path addresses its words with one dword index plus the word offset |
+| `BB_V2_AUTO_WAVE32` | =1 (default 0, with BB_SHADER_V2=on): compile and run v2 modules and pipelines with a 32-lane subgroup (Wave32) on stages where the driver supports requiredSubgroupSize=32 when static IR/plan analysis proves the program has no 64-lane dependencies; wave-dependent shaders stay on Wave64 |
+| `BB_V2_AUTO_WAVE32_LOCAL` | =1 (default 0, with BB_V2_AUTO_WAVE32=1): a vertex or fragment program whose only 64-lane dependency is per-lane predication may run with a 32-lane subgroup |
+| `BB_V2_AUTO_WAVE32_SELECTIVE` | =1 (default 0, with BB_V2_AUTO_WAVE32=1): for fragment programs, only select Wave32 when static IR/plan heuristics indicate a benefit |
+| `BB_V2_BINDLESS_ALL` | =0 (default 1, with BB_V2_BINDLESS=1): 1-D/3-D/cube and integer sampled images get their own set-1 arrays too, instead of a per-draw set-0 descriptor next to the stage's bindless images; =0 restores the step-1 forms (plain 2-D float, 2-D array, depth compare) |
+| `BB_V2_DEFER_LANE_SELECT` | =0 (default 1 for every game; a game profile may turn it off): in a divergent block with no EXEC write and no cross-lane read, one lane select per written VGPR at the block end instead of one per write |
+| `BB_V2_EXPORT_F16_DIRECT` | =1 (default 0): a compressed EXP whose data is a V_CVT_PKRTZ_F16_F32 pair exports the pair's two float sources directly when the attachment's SPI_SHADER_COL_FORMAT is ABGR_FP16 |
+| `BB_V2_EXTENDED_IMAGES` | =0: keep 1D/1DArray/3D/Cube and integer images on the old shader backend |
+| `BB_V2_FLAT_RESOLVER` | =0 (default 1, with BB_RESOLVE_WORKERS): disable building a v2 stage's flat user-data record on a resolve worker; stage A copies it into the constant ring instead |
+| `BB_V2_FRONTEND_CACHE` | =0 (default 1): disable the thread-safe bounded v2 FrontEnd cache |
+| `BB_V2_GPU_FLAT_PREP` | =0/1/verify (default 0, with BB_V2_READY, BB_V2_READY_TSHARP_INDEX and BB_V2_READY_FLAT_ROOTS): Ready draws take a compact 52-byte push block (48 bytes of pass constants plus a 4-byte draw row id) and a compute shader builds the per-draw row in device-local memory before the pass opens: flat roots, V# slots, T#/S# bindless indices and user data come from an immutable per-pipeline plan, the draw's input record and the same Set 2 tables the graphics modules read. The graphics module then reads user data, indices and flat arguments from the row through PhysicalStorageBuffer. =verify also builds the CPU row, has the compute shader compare every word and prints gpu_flat_mismatch (0 expected). Requires a compute pipeline and buffer device addresses; off keeps the pushed-block paths |
+| `BB_V2_GPU_FLAT_PREP_NARROW` | =0/1 (default 0, experiment, with BB_V2_GPU_FLAT_PREP): the barrier after the prep dispatch waits only for the graphics stages of the plans whose rows the dispatch writes (the union over the dispatched prefix of a pass batch, or the one plan of a single draw), instead of eAllGraphics. The mask is the plan's stage mask, so it includes every graphics stage present (a tab without Ready reads only widens it); values are unchanged, and an unknown mask keeps eAllGraphics |
+| `BB_V2_GPU_FLAT_PREP_SINGLE` | =0 (default 1, with BB_V2_GPU_FLAT_PREP; the BB_V2_READY=full preset sets it to 0 since 2026-11-23): keep the single-draw compute dispatch a Ready draw recorded outside an open render pass takes; =0 builds that draw's host row on the recording CPU instead. A thin pass then pays no compute dispatch and no two full pipeline barriers for one row; a pass replay batch (BB_PASS_RECORD_SKIP / BB_GAME_VK_DIRECT) is not affected. On Bloodborne D0 the prep dispatches were the largest Ready cost outside the shaders (2026-11-23 profile): =0 measured 24.30 -> 27.43 FPS on the Deck and verify was clean on 287824 words |
+| `BB_V2_IMAGE_MODS` | =0 (default 1): refuse v2 programs whose image samples carry coarse derivatives (_CD) or a LOD clamp (_CL) |
+| `BB_V2_INSTANCE_MOTION` | =0 (default 1): instanced draws of a v2 program with a world matrix per instance and no bones keep their object motion history by the hash of the instance's world matrix, not by instance index and count; a hash seen last frame in a program without a procedural vertex offset is static (camera vectors), with one (wind) it loads its own slot of last frame's positions |
+| `BB_V2_INSTANCE_QUANTIZE` | =0 (default 1): an instance world matrix is hashed after its translation is rounded to 1/1024 and its 3x3 basis to 1/4096, so the CPU's 1-3 ULP rebuild of a static matrix (and -0.0) keeps the same identity; a real move of >= ~2 mm changes it. =0 hashes the raw bytes |
+| `BB_V2_JITTER_SHADER` | Move temporal upscaler scene jitter into the v2 vertex shader (clip.xy += ndc_jitter * clip.w after object motion) via a per-pass BDA uniform buffer and decouple Stage A from per-draw scene/camera probing (=1 on, default 0; turns on automatically with BB_GAME_VK_DIRECT=1 unless set to 0). |
+| `BB_V2_LANE_REGIONS` | =0 (default 1 for every game; a game profile may turn it off; with BB_V2_DEFER_LANE_SELECT): a stretch's vector-only instructions run inside a structured if on the lane's EXEC bit; its register merges become OpPhi instead of selects |
+| `BB_V2_LOCAL_PREDICATE` | =1 (default 0, with BB_SHADER_V2=on): eliminate Op::Ballot and 64-bit mask combinators for per-lane predicates whose transitive uses are all local |
+| `BB_V2_MATERIAL_MEMO` | =0 (default 1): disable the v2 fragment stage's material bundle cache: the bindless image and sampler indices of a whole stage are reused while its SRT table pointers and their ChunkEpoch or stage A's snapshot, the draw state and the texture cache generations are unchanged |
+| `BB_V2_MULTISTAGE` | =0 (default on, with BB_SHADER_V2=on): the LsHs (local+hull+domain) and EsGs (export+geometry) configurations are translated as a whole v2 pipeline, all stages or none; a motion-vector draw or a mod injection keeps the old modules |
+| `BB_V2_PASS_IMAGE_FAST` | =0 (default 1, with BB_V2_TEX_SET_MEMO / BB_V2_MATERIAL_MEMO): disable the O(1) hit of a v2 image set or material bundle already validated in the open render pass: while the render-pass serial and the image-state epoch are unchanged, a repeated bind skips the per-image layout, target, upload and range-generation checks (a layout transition, upload progress, a target/redirect flag or a CPU write into the image bumps the epoch) |
+| `BB_V2_PUSH_DEDUP` | =1 (default 0): deduplicate per-slot v2 set-0 descriptor and push-constant words per command buffer; its bookkeeping cost more than the writes it saved (4.63 vs 4.18 us per packet in a 4-run ABBA) |
+| `BB_V2_READY` | =0/1/verify/measure/full (default 0, with BB_SHADER_V2=on): experimental read-only VS/PS Ready path; raw user data and GPU guest-VA/Set 2 reads replace stage-A constants and stage-B descriptors; CE, nested/unbounded SRT, formatted/writable resources, indirect draws, game jitter and pass workers retain the old path (pass workers only with BB_PASS_LIGHT, its S1 experiment); verify counts GPU table misses; =full is the maintained preset of the functional Ready switches (no diagnostics, experiments or extra worker threads; the set is in gpu/shim/bb_env.h) and an explicitly set BB_V2_READY_* variable overrides it |
+| `BB_V2_READY_ADMIT_FAST` | =1 (default off, with BB_V2_READY_ADMIT_RECORD=1 and BB_V2_READY_SCAN_OFF_CAPTURED=1): the fold keeps only what the record admission reads (the SPI_SHADER_PGM and USER_DATA_xS words; no context, uconfig, index or draw registers), collects a contiguous T#/S# as one chunk range instead of one chunk per word, and the by-value registry answers a draw's T#/S# from a per-thread memo of the pure derivation whose registration memo is still checked against the current epoch; off is the old walk, byte for byte |
+| `BB_V2_READY_BDA_CONST` | =0/1 (default 0, with BB_V2_READY): every read-only PhysicalStorageBuffer load is emitted through a one-member Block whose member is NonWritable, so the driver may treat it as a constant read (its scalar path when the address is wave uniform) instead of a possibly written vector load. Addresses and loaded bytes are unchanged; changes the module, so it is part of the stage state |
+| `BB_V2_READY_B_STEP_GATE` | =0 (default 1): disable it. Default on: each V2Ready::PreparePass step runs only when its own cheap pending flag says it has work: the page table when the layer has pending maps/traps/uploads, Ready publication when a TId/SId admission or a modified/written image waits, the dirty-table flush when a bucket or the epoch changed |
+| `BB_V2_READY_CE_RING` | =0/1 (default 0, with BB_V2_READY, BB_V2_READY_FLAT_ROOTS and !UseDrawPipe()): snapshots Constant Engine dumps (DumpConstRam) into a versioned host-visible ring and redirects Ready/D1 constant-only roots to the immutable snapshot BDA so subsequent dumps do not wait for in-flight GPU draws |
+| `BB_V2_READY_FLAT_CACHE` | =0/1 (default 1 with BB_GAME_VK_DIRECT && !verify, else 0; with BB_V2_READY and BB_V2_READY_FLAT_ROOTS): caches ReadyFlatBufferBda, buffer size and effective size within each straight-line basic block (label_epoch_) and hoists the zero-page OpSelect out of load_flat's chunk loop. Changes the module, so it is part of the stage state |
+| `BB_V2_READY_FLAT_ONLY` | =0/1 (with BB_V2_READY and BB_V2_READY_FLAT_ROOTS; not in the BB_V2_READY=full preset; default 0 in D0, 1 with BB_GAME_VK_DIRECT outside BB_V2_READY=verify unless set to 0): a flat root or V# read is emitted without the page-table fallback arm; an unresolved row entry reads the pushed zero page. The draw's flat row must be complete (the `V2 ready flat roots` summary line prints empty_draws); BB_V2_READY=verify cannot compare this arm because the flat-only module has no page-table branch, so D0 left it out of full, while the 2026-11-24 Bloodborne D1 series promoted it to on by default with BB_GAME_VK_DIRECT |
+| `BB_V2_READY_FLAT_ROOTS` | =0/1 (default 0, with BB_V2_READY and BB_V2_READY_TSHARP_INDEX): the recording CPU resolves each of the draw's root SRTs and its first eight dense V# slots with BbLayer::GpuMemory into device addresses (in place or VRAM mirror) and pushes one 512-byte row's BDA in a 240-byte block (members 28..29); a module then reads root words and 16-byte typed elements straight from those device addresses through PhysicalStorageBuffer with no page-table walk, and falls back to the old reader per root/V# (a zero entry or a sharp that does not match the pushed one). =verify reads both and counts disagreements in ReadyControlBuffer word 15. Needs maxPushConstantsSize >= 240; without it the 232-byte block and the page-table reader stay |
+| `BB_V2_READY_FORMATTED` | =0/1 (default 0, with BB_V2_READY): a read-only V# whose MUBUF BUFFER_LOAD_FORMAT_* reads take the data/number format and DST_SEL from the descriptor the draw binds becomes Ready; the module decodes them from V#[3] at run time through the guest page table (the decoder shared with BB_V2_READY_TYPED and BB_V2_READY_VERTEX_PULL), so the values follow the descriptor even if it changes after selection, while the selection key (ModuleStageState) still hashes the stage's formatted V#s so a different format still selects a different module, as on the non-Ready path. BUFFER_STORE_FORMAT_* writes, formatted atomics, LDS and TFE status words keep the old path |
+| `BB_V2_READY_GEOM_TESS` | =0/1 (default 0, with BB_V2_READY and BB_V2_READY_FLAT_ROOTS): hardware tessellation (LsHs: LS+HS+DS+PS) and geometry (EsGs: ES+GS+PS) draws may take the Ready path. ReadyPushData stays 240 bytes; HS, DS and GS read their user data, root BDAs, V# slots and T#/S# bindless indices from ReadyMultiStageFlatArgs right past the first 512 bytes of the draw's flat row (flat_bda). Off keeps TryV2MultiStage and the record/replay gates on the old stage_mode refusal |
+| `BB_V2_READY_IMAGES` | =0/1 (default 1 when BB_V2_READY is active): allow admitted pre-registered sampled images/samplers on Ready draws; =0 restricts Ready to the image-less subset |
+| `BB_V2_READY_INDEX_MEMO` | =1 (default 0, with BB_V2_READY_TSHARP_INDEX): the recording thread remembers each T#/S# value's spec match and its published bindless index, so a repeated value costs a compare instead of MatchReady*Slot plus the host mirror's lock and hash. The remembered index is used only while the mirror's generation (every insert, delete, drop bumps it) and the table epoch are the ones the lookup saw; otherwise it asks the mirror again. Values and refusals are unchanged |
+| `BB_V2_READY_INDEX_ONLY` | =0/1 (default 1 with BB_GAME_VK_DIRECT && !verify, else 0; with BB_V2_READY and BB_V2_READY_TSHARP_INDEX; off in BB_V2_READY=verify): for ordinals below ReadyIndexPerStage, a missing or stale CPU index returns 0 (bindless null) without emitting or calling the 8-way hash lookup; ordinals >= ReadyIndexPerStage and non-uniform sharps keep the hash lookup. Changes the module, so it is part of the stage state |
+| `BB_V2_READY_INDEX_ON_WORKERS` | =1 (default 0, needs BB_V2_READY_TSHARP_INDEX and BB_V2_READY_ADMIT_WORKERS): the admission worker, which already resolves every T#/S# of the draw, also packs the push block's index halves (members 12..27) and publishes them with its verdict; stage A carries the block to the recording thread, which copies 32 bytes instead of walking the descriptors while the block's table epoch and mirror generation still match. Any mirror write or epoch change falls back to the old FillReadyIndexPush walk, counted by reason. Off leaves the slot and both paths byte for byte as before |
+| `BB_V2_READY_INDEX_PROLOGUE` | =0/1 (default 1 with BB_GAME_VK_DIRECT && !verify, else 0; with BB_V2_READY, BB_V2_READY_TSHARP_INDEX and BB_V2_READY_FLAT_ROOTS): the T#/S# index pick reads the Ready control epoch once in the shader prologue, batches the stage's packed indices as uvec4 NonWritable BDA loads (when in the draw row), drops Coherent on ready_control outside verify, and passes the packed word and epoch_ok to every picker. Values and refusals are unchanged; changes the module, so it is part of the stage state |
+| `BB_V2_READY_LANE_OPS` | =0/1 (default 0, with BB_V2_READY): a Ready module may also carry DS_SWIZZLE_B32 (a lane permutation through subgroup shuffles) and the cache operations (a no-op in the v2 emitter) - the two lowered memory kinds that touch no guest memory, so the read-only admission still covers every guest read; a complex fragment program using them keeps the Ready path instead of falling back to the plain v2/v1 module, and its stage is published and admitted like any other Ready stage. LDS and GDS append/consume stay refused. Changes the module content, so the flag is part of the stage state |
+| `BB_V2_READY_LAZY_SHARP` | =0/1 (default 0, with BB_V2_READY and BB_V2_READY_TSHARP_INDEX): a descriptor S_LOAD whose every result is read only by image T#/S# operands is emitted in the image's hash-fallback branch instead of its guest position. A draw with a current CPU index then never loads the descriptor at all; a missing/stale index still runs the old hash lookup with the same words. A load shared by several images (the guest's S_LOAD_DWORDX16) is re-emitted in each image's fallback arm; a load read anywhere else or built from a lane-varying value keeps its guest position. Changes the module, so it is part of the stage state |
+| `BB_V2_READY_MIP_BIAS` | =0/1 (default 0, with BB_V2_READY): admit G-buffer Ready draws while the temporal upscaler's scene LOD bias is active by plumbing sampler spec-key bit 8 (apply_scene_mip_bias) through Ready SPIR-V, stage publication, admission, index memo/push and sampler publication; =0 keeps the scene_mip_bias gate refusal |
+| `BB_V2_READY_MOTION` | =0/1 (default 0, with BB_V2_READY): admit Ready VS/PS and VertexPull draws with object motion vectors (selection.motion) and feed the G-buffer camera and bone/instance descriptors on Ready draws without BindResources or FlattenedBuf; =0 keeps motion draws on the plain path |
+| `BB_V2_READY_NESTED_SRT` | =0 (default 1 with BB_V2_READY and BB_V2_READY_FLAT_ROOTS since 2026-11-25): resolve 2nd-level nested SRTs (ud -> SRT1 -> SRT2 -> V#/CB) and extra flat V# slots (8..15) in the v2 plan, BuildFlatRow and ready_flat_prep.comp |
+| `BB_V2_READY_ONE_WALK` | =0/1 (default 0, with BB_V2_READY and BB_V2_READY_PAGE_CACHE): a read that stays inside one page resolves the page once and loads both of its aligned dwords through that base; only a read crossing the page boundary walks the next page, and a read that fits in its aligned dword skips the second load. Values and refusals are unchanged |
+| `BB_V2_READY_PAGE_CACHE` | =0/1 (default 0, with BB_V2_READY): the Ready reader resolves a page once and keeps its base in a shader register, and loads the page-table entry as one 64-bit word instead of two 32-bit loads; a hit costs no page-table load and an unmapped page never enters the cache. Values and refusals are unchanged |
+| `BB_V2_READY_PLAIN_UPGRADE` | =1 (default off, with BB_V2_READY): a remembered plain pipeline whose program and stage got a newly published Ready variant re-asks the Ready admission on its next draw (the full selection once, then its Ready gate; no compilation on the hot path) instead of drawing the plain path for the rest of the session; off adds one cached-bool check per remembered draw and changes no selection |
+| `BB_V2_READY_PULL_DST_SEL` | =0/1 (experiment, default 0, with BB_V2_READY and BB_V2_READY_TYPED_SPEC): a pulled vertex attribute's V# DST_SEL is copied into the pulled stage state and VertexStageHash, so the folded per-format decoder emits the component selects as constants instead of reading the V# word per vertex. A draw with another select builds another module. Changes the module, so the flag is part of the pulled stage state |
+| `BB_V2_READY_PULL_FLAT_ONLY` | =0/1 (experiment, default 0, with BB_V2_READY and BB_V2_READY_FLAT_ROOTS): a pulled vertex module takes the BB_V2_READY_FLAT_ONLY flat-read form (the recorder's rows are complete), while the inline hardware-fetch modules keep the page-table arm. The bit is part of the stage state, so the two forms never share a module. Changes the module, so the flag is part of the stage state |
+| `BB_V2_READY_RECT_QUAD` | =0/1 (default 0, with BB_V2_READY): a RectList/QuadList draw may take the Ready pair. Such a draw is rasterized through the generated RectListTCS/QuadListTCS and PassthroughTES stages (pipeline_graphics.cpp) exactly like the plain v2 pair, and those stages neither read the Ready push block nor declare the table row varying: the Ready vertex and fragment modules do not name the primitive type, so the pair gate only stops refusing the configuration. Off keeps the old refusal (ReadyRefusal::RowTessellation, the census class rect_quad_tess) |
+| `BB_V2_READY_SLIM_6MRT` | =0/1 (default 1 with BB_GAME_VK_DIRECT && !verify, else 0; with BB_V2_READY and BB_V2_READY_FLAT_ROOTS; off in BB_V2_READY=verify): trims residual Ready branches and SALU in fragment/buffer/index paths when flat_only/index_prologue/index_only are active: drops the page-table window fallback in ReadyTypedElement under flat_only, inlines branchless uvec4 index extraction when index_only+index_prologue are active, caches the zero-page BDA in the prologue, and uses 32-bit bounds arithmetic for flat-only buffer reads. Changes the module, so it is part of the stage state |
+| `BB_V2_READY_SRT_DIRECT` | =0/1 (default 0, with BB_V2_READY): a Ready module reads a run of SRT words (S_LOAD_DWORDX2/4/8) with one 16-byte physical load and one page walk per 16-byte chunk when the address is 16-aligned; an unaligned address keeps the per-dword reader. Values and refusals are unchanged |
+| `BB_V2_READY_TSHARP_INDEX` | =1 (default 0, with BB_V2_READY): the draw's T#/S# bindless indices are computed on the CPU from the admission's own Resolve + spec key + publication and pushed in a 232-byte block (members 12..27); the module reads one instead of hashing the sharp, and runs the Set 2 hash lookup only for a 0xFFFF entry (a slot past the eight per stage, an unpublished or stale key). =verify compares every pushed index with the hash and counts disagreements (ReadyControlBuffer word 9). Needs maxPushConstantsSize >= 232; otherwise Ready keeps the 168-byte block and the hash lookup |
+| `BB_V2_READY_TYPED` | =0/1 (default 0, with BB_V2_READY): a read-only V# whose MTBUF reads carry the data/number format in the instruction becomes Ready |
+| `BB_V2_READY_TYPED_FAST` | =0/1 (default 0, with BB_V2_READY): a typed element (a BB_V2_READY_TYPED buffer load or a BB_V2_READY_VERTEX_PULL pulled vertex) is read as one 16-byte-aligned physical chunk (two when the element straddles the chunk) behind one readable guard, instead of one 4-byte read per dword plus one for an unaligned element; the values are the same bits the old path returned |
+| `BB_V2_READY_TYPED_HW` | =0/1 (default 0, with BB_V2_READY, BB_V2_READY_FLAT_ROOTS and BB_V2_READY_VERTEX_PULL): a pulled vertex attribute's V# words and the resolved device address of its base prefix travel in the draw's flat row (filled by the recording CPU, or by BB_V2_GPU_FLAT_PREP), so the vertex module neither reads the V# through the guest page table per vertex nor walks the page table for an element inside the resolved prefix; an attribute the row could not resolve keeps the old reader. The uniform row stride grows by the attribute array whether the flag is on or off, so the default draw count and module shape are unchanged. Changes the module, so the flag is part of the stage state |
+| `BB_V2_READY_TYPED_LAZY_WINDOW` | =0/1 (default 0, with BB_V2_READY): a typed element's 8-dword page-table window is decoded only in the page-table arm, so a flat hit skips the window arithmetic; verify keeps the eager form because its comparison needs the window on both arms. Changes the module, so it is part of the stage state |
+| `BB_V2_READY_TYPED_PULL` | =0/1 (default 0, with BB_V2_READY and BB_V2_READY_TYPED_SPEC): a pulled vertex attribute loaded by BUFFER_LOAD_FORMAT_* takes its dfmt/nfmt from the draw's V#; copy those two fields into the pulled stage state (and VertexStageHash) before the module is selected, so the folded per-format decoder can cover it. A V# format the typed decoder does not take keeps the generic decoder, now with the format named by the pulled stage state and by the Ready pipeline's memo and entry keys (under the same switch), so a draw with another format builds another module. Off keeps one shared pulled module across V# formats whose decoder reads the format at run time. Changes the module, so it is part of the pulled stage state |
+| `BB_V2_READY_TYPED_SPEC` | =0/1 (default 0, with BB_V2_READY): a typed element whose format the module key already names is decoded by one module body per format with the component widths, number conversion and DST_SEL folded in, instead of the generic runtime decoder. The key already carries the format: an MTBUF instruction's dfmt/nfmt, a formatted V#'s through BufferFormatsState/TableFormatsState, a pulled attribute's through VertexStageHash; a formatted V#'s descriptor change after the draw was keyed is not followed at run time (the non-Ready path compiles per format too), while the sharp type/nil check stays. A BUFFER_LOAD_FORMAT_* pulled attribute has no instruction format: with BB_V2_READY_TYPED_PULL the draw's V# format is copied into the pulled stage state (and VertexStageHash) before selection so it is folded too; without that switch (or for a V# format the typed decoder does not take) the pulled module keeps the generic decoder. Changes the module, so the flag is part of the stage state |
+| `BB_V2_READY_UNIFORM_FLAT` | =0/1 (default 0, with BB_V2_READY and BB_V2_READY_FLAT_ROOTS): the flat prologue broadcasts each resolved root BDA and V# slot through the subgroup's first lane once, so each flat read's guard is a wave-uniform branch instead of a divergent one; the page-table reader's base is not broadcast (a cache miss may be lane-varying); values and refusals are unchanged. Changes the module, so it is part of the stage state |
+| `BB_V2_READY_UNIFORM_INDEX` | =0/1 (default 0, with BB_V2_READY): a Ready T#/S# bindless index whose sharp operands are all statically wave uniform (GCN descriptors are SGPRs) is broadcast through the subgroup's first lane and not decorated NonUniform; the driver then keeps the bindless array access on its scalar path instead of wrapping every sample in a divergence waterfall. A sharp operand that is not statically uniform keeps the old NonUniform decoration. Changes the module, so it is part of the stage state |
+| `BB_V2_READY_UNIFORM_READS` | =0/1 (default 0, with BB_V2_READY; on in the BB_V2_READY=full preset since 2026-11-22): a scalar (S_LOAD/SRT) read broadcasts its address and value through the subgroup's first lane; values and refusals are unchanged |
+| `BB_V2_READY_VERTEX_PULL` | =0/1 (default 0, with BB_V2_READY): a Ready vertex module loads its fetch-shader attributes itself through the guest page table (V# read and data/number format decoded at run time) instead of Vulkan vertex input; the draw resolves and binds no vertex buffers. Only while every V# of the draw uses a decoded format (8..32-bit unorm/snorm/scaled/int, float 16/32, 10_11_11). Up to 2026-11-23 BB_GAME_VK_DIRECT=1 turned this on for every Ready pipeline, so inline draws paid the pull too; now a D1 catalog publication builds a pulled twin and the inline draw keeps the hardware fetch, and =1 is the explicit every-selection pull |
+| `BB_V2_READY_WRITE_WAIT` | =0/1 (default 1 when BB_V2_READY is active): a CPU fallback of an ordered command write (DMA fill/copy, WRITE_DATA, GPU clock copy) waits only for the newest queued Ready draw whose SRT roots or raw V# buffers overlap it; =0 finishes the GPU before every such write |
+| `BB_V2_REFUSE_FS_MOTION` | =1 (default 0): keep the legacy refusal that puts motion draws on the v1 fragment module; the default uses the v2 object motion vector emitter, which measured slower on Bloodborne 2026-11-11 (88.0-88.7 vs 100.6-102.1 FPS for the v1 module), so =1 is the performance rollback |
+| `BB_V2_REFUSE_TABLE_IMAGE_MODS` | =1 (default 0): refuse v2 programs whose modified image opcodes are resolved through SRT tables; the default takes the combination now that the modifiers lower and the material table span keeps the table descriptors stable |
+| `BB_V2_SMART_MIP_BIAS` | =0 (default on, with BB_SHADER_V2=on): every sampler of a G-buffer draw gets the upscaler's negative LOD bias, not only those sampled at interpolated surface UVs (screen buffers, LUTs and shadow maps keep LOD 0 otherwise) |
+| `BB_V2_STAGEA_TABLES` | =0 (default 1): disable snapshotting the v2 SRT root tables on stage A (GPU-side tables into the constant ring, CPU-only tables into the packet) instead of noting them as pending reads |
+| `BB_V2_STRUCTURED_EXEC` | =1 (default 0, with BB_SHADER_V2=on): lift canonical divergent GCN if, if/else, and early-kill EXEC patterns into structured per-lane SPIR-V control flow |
+| `BB_V2_STRUCTURED_EXEC_LOOP` | =1 (default 0, with BB_SHADER_V2=on): lift canonical divergent GCN loops (save/narrow/restore EXEC) into structured per-lane SPIR-V loops |
+| `BB_V2_TABLE_DRAW_ID` | =0 (with BB_V2_TABLE=1, default 1): a table vertex module adds gl_DrawID to the pushed row and hands it to the fragment stage as a flat varying, so a run of consecutive rows needs one push constant and merges into one multi-draw (indirect draws and rect/quad lists keep the pushed row) |
+| `BB_V2_TEX_SET_MEMO` | =0 (default 1): disable whole-stage v2 sampled image and sampler set memoization |
+| `BB_V2_UNIVERSAL_CAMERA` | =1 (default) / 0 / verify: the scene camera comes from the v2 vertex program's motion plan (the matrix its POS0 is built from) in a game without Bloodborne's 864-byte constants; =verify reads both in Bloodborne's G-buffer draws and prints the reprojection error of a frustum between them (Camera verify:), =0 keeps only the constants |
+| `BB_V2_UPSCALE_HINTS` | =0 (default on, with BB_SHADER_V2=on): the temporal upscaler tells sky, full-screen passes and translucent draws by the v2 programs' roles, not by draw size alone |
+| `BB_V2_VSHARP_FMT_NULL` | =0 (default off): =1 binds formatted v2 V# buffers in place via BDA/RingDirect without texel-buffer stream copies and serves null/zero-size v2 V# descriptors with GCN zero semantics without stream descriptors or aborting BB_V2_TABLE |
+| `BB_V2_VSHARP_INPLACE` | =0 (default off): =1 binds a read-only, unformatted v2 V# where the game's memory is (a RingDirect entry: no constant-ring copy, no ObtainBuffer on stage B, no per-binding BB_GNM_DIRECT_CONSTS proof; only a VRAM copy of the range and our own queued GPU writes keep it copied); =verify also hashes each such range when the draw is recorded and again once the GPU ran its tick (an upper bound where the GPU writes labels itself: the check runs after the guest could see the label and rebuild the range, so its next-frame rewrite counts as changed (98 %+ of the changes on Bloodborne; BB_GPU_LABELS=0 queues the check before the label); also a lower bound: a read whose packet lands in a later tick can be checked early and counts as verified, reads registered after the check are counted as late), prints the ranges that differ by then and returns those to the normal bind/copy path |
+| `BB_V2_VSHARP_WRITABLE` | =0 (default off): =1 binds writable and atomic v2 V# buffers in place in guest memory (via BDA with bounds-guarded stores/atomics in BB_V2_TABLE or set-0 descriptors) and elides phantom TCS tess-factor V# descriptors |
 | `BB_VBAO_BLUR` | =N (default 2, 0: raw): VBAO denoise taps per side |
 | `BB_VBAO_BLUR_DEPTH` | =f (default 0.05): relative depth difference that stops the VBAO blur |
 | `BB_VBAO_BLUR_NORMAL` | =f (default 8, 0 ignores normals): how sharply the VBAO blur stops at normal changes |
@@ -338,7 +436,10 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_VBAO_POWER` | =f (default 1.5): VBAO strength |
 | `BB_VBAO_RADIUS` | =metres (default 1.5): VBAO radius |
 | `BB_VBAO_THICKNESS` | =metres (default 0.4): VBAO assumed thickness |
+| `BB_VB_IB_RANGE_MEMO` | =0 (default 1): disable reusing a draw's vertex and index range lookups (BufferCache::ObtainBuffer) while the range's ChunkEpoch stamp, BindingGeneration and pass generation are unchanged; a hit still notes the in-place read and the access barrier |
+| `BB_VERTEX_LAYOUT_MEMO` | =0: ResolveVertexBuffers recomputes the draw's vertex input layout (GetVertexInputs, merged stream ranges, stream range indices) at every draw; =verify checks every cache hit against the full computation (default on) |
 | `BB_VERTEX_READ_COPY` | =1 (experimental): vertex data bound in place copied into VRAM for the vertices each draw reads (once per guest submission) |
+| `BB_VERTEX_REBASE` | =0 (default 1): disable rebasing aligned vertex-buffer offsets of one base buffer into the draw's firstVertex (the series then keeps one vertex bind) |
 | `BB_VK_RECORD_THREAD` | =0: Vulkan commands recorded on the calling thread |
 | `BB_VK_RECORD_THREADS` | =N (1-8): Vulkan recording threads (default 2 from 8 hardware threads) |
 | `BB_VK_SEGMENT_KB` | =N (default 64): recording segment size |
@@ -350,10 +451,11 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_VRAM_LIMIT_MB` | =N: the driver's VRAM budget taken as at most N MiB |
 | `BB_VRAM_PRESSURE_IDLE_SECONDS` | =N (default 10): under pressure, VRAM groups unused this long go |
 | `BB_VRAM_PROMOTE_PERCENT` | =N (default 90): no new VRAM copies past this share of the budget |
+| `BB_VSHARP_SNAPSHOT` | =1: (default off) the draw's V#s resolved by the pipeline selection are reused by the constant ring's copies and the vertex-stream notes, not read again |
 | `BB_VULKANINFO` | path of vulkaninfo for the launcher |
 | `BB_WORK_RETIRED` | =0: the recording thread and fences do not wait for retired work |
 
-## Diagnostics (309)
+## Diagnostics (348)
 
 Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame time; none is meant for playing.
 
@@ -370,8 +472,10 @@ Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame t
 | `BB_BBSC_PROBE` | =address: BBSC probe of that guest address |
 | `BB_BDA_LOG` | set: GPU addresses of buffer sources, to place a GPUVM fault |
 | `BB_BIG_ALLOC_STACKS` | =1: call stacks of device memory allocations of 64 MiB and more |
+| `BB_BINDLESS_TICK_CHECK` | =1 (diagnostic, default 0): counts (and prints the first few) bindless releases whose retire tick the GPU already passed, image and sampler separately, and of those the ones released while the port was still recording beyond the GPU; the frame line prints the window's counts. Confirms or refutes a frozen NotifyTick under BB_V2_READY (BB_BINDLESS_READY_TICK) |
 | `BB_BREADCRUMB_READS` | =1 / 0: breadcrumbs of T# and V# reads everywhere / nowhere (default: NVIDIA only) |
 | `BB_BUFFER_STATS` | =1: how many frames behind the GPU is when a frame starts |
+| `BB_CACHE_TRACE` | =1: the pipeline cache preload's decisions: each metastage it skips or rejects and why (a diagnostic of stale pipelines) |
 | `BB_CAMERA_FRAME_LOG` | set: projection of every G-buffer pass's camera with its GPU frame |
 | `BB_CAMERA_INVERSE` | =own: motion vectors from the inverse of the view matrix instead of the game's stored one |
 | `BB_CAMERA_LOG` | set: camera position every 100 ms |
@@ -404,6 +508,7 @@ Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame t
 | `BB_DLSSG_MVEC_SCALE` | =f: DLSS-G motion vector scale (default 1) |
 | `BB_DLSSG_PREFILL` | =0: DLSS-G outputs not filled with the real frame first (black frames when it skips) |
 | `BB_DLSSG_SUBRECTS` | =0: DLSS-G gets no input sub-rectangles |
+| `BB_DRAW_SPLIT` | =verify: check that the prepared draw binding context is unchanged by the record phase; prints mismatches every 5 s |
 | `BB_DRAW_WATCH` | =1: draws whose viewport, targets or textures differ from the previous frame's |
 | `BB_DRAW_WATCH_TEXTURES` | set: BB_DRAW_WATCH also lists bound textures |
 | `BB_DUMP_DIR` | =dir: where upscaler dumps go (default out/dump) |
@@ -417,6 +522,7 @@ Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame t
 | `BB_DYNSTATE_CHECK` | =1: the scissor each command buffer really has, and who set it |
 | `BB_EFFECT_DUMP` | set: the game's effect options objects every 10 s |
 | `BB_EFFECT_TIME` | =0: effects step by the frame's time, not in whole 1/60 s steps |
+| `BB_EMULATE_NV_LIMITS` | =1 (Pascal, tests on AMD) / =turing (Turing and later): BB_IMITATE_NVIDIA plus NVIDIA's 32-lane subgroups (required where the driver lists the stage) and no VK_AMD_* device extensions except VK_AMD_device_coherent_memory; =turing also keeps VK_KHR_fragment_shader_barycentric |
 | `BB_EXPERIMENT_CYCLE` | =bits,bits,...:seconds: the experiment bits step through the list, over and over (test builds) |
 | `BB_EXP_BARRIER_ALL` | set (experiment): a full memory barrier before every draw and dispatch |
 | `BB_EXP_BARRIER_TARGET` | =hex address (experiment): a full barrier before each draw into that target |
@@ -456,6 +562,7 @@ Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame t
 | `BB_GAME_HUGE` | =0 (tests): no huge pages for the game's image |
 | `BB_GAME_MENU_TRACE` | =1: how often the game asks for the port's menu texts |
 | `BB_GAME_PROFILE` | =none: no game profile (hooks, fixes), the plain runtime |
+| `BB_GAME_VK_DIRECT_REPORT` | =1: game-side recorder span/draw/fallback counters every 5 s |
 | `BB_GARLIC_VRAM_RANGE` | =begin:end: VRAM copies only for guest addresses in that range |
 | `BB_GC_TRIGGER_MB` | =N: the texture collector starts at N MiB (tests) |
 | `BB_GNM_CENSUS` | =1: calls per Gnm function, printed |
@@ -468,6 +575,7 @@ Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame t
 | `BB_GNM_WRITES_TRACE` | =1: recent Gnm builders overlapping a bad submitted buffer |
 | `BB_GPU_LOG` | =trace / debug / info / warning / error: GPU layer log level |
 | `BB_GPU_PROFILE_DRAWS` | =1: the GPU profiler times every draw |
+| `BB_GPU_PROFILE_PREP` | =1 (with BB_GPU_PROFILE=1): the Ready flat-prep compute dispatch and its two pipeline barriers take a GPU-profile timestamp of their own, so their time is not charged to the game's previous dispatch or the next render pass |
 | `BB_GPU_PROFILE_TOP` | =N: the GPU profiler prints the N heaviest labels (default 30) |
 | `BB_GPU_WRITE_WATCH` | =hex address: GPU writes noted over the 64 KiB page holding it |
 | `BB_GUEST_HOOK_TRAPS` | =1: guest hooks stay int3 traps instead of native detours |
@@ -604,7 +712,14 @@ Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame t
 | `BB_SEQUENCE_DUMP_COUNT` | =N (default 16): images per BB_SEQUENCE_DUMP_TRIGGER |
 | `BB_SEQUENCE_DUMP_TRIGGER` | =file: creating it saves the next images shown (frame generation checks) |
 | `BB_SHADER_CAPTURE` | =dir: shader inputs captured there |
-| `BB_SHADER_V2` | opt-in (off by default): =shadow: every compiled program is also translated by the v2 translator and validated (the module is not used; wave64 only). =on: accepted vs/fs pairs (and compute dispatches) draw through the v2 modules; `BB_SHADER_V2_ALLOW=all` (or a hash list) chooses the programs. =verify: as on, and every v2 draw is also drawn by the old pipeline into a scratch target and compared on the host (use `BB_UPSCALER=none`). The shader recipe import translates most programs in a worker process, so set `BB_PIPELINE_CACHE=0` to shadow everything the game compiles itself |
+| `BB_SHADER_MERGE_LOAD_MS` | =N (default 0): sleep N ms while loading merged shader recipes (testing) |
+| `BB_SHADER_MERGE_MS` | =N (default 0): sleep N ms while merging shader recipes (testing) |
+| `BB_SHADER_OPT` | =1: translated SPIR-V optimized with SPIRV-Tools -O (Linux builds with spirv-tools) |
+| `BB_SHADER_PRECOMPILE_MAX` | =N (default 0 = unlimited): cap the number of unique shader programs processed by ShaderScanner at startup (for testing and diagnostics) |
+| `BB_SHADER_STATS` | =1: enable per-shader translation and pipeline stats |
+| `BB_SHADER_STATS_KEEP` | =1: keep shader stats across runs |
+| `BB_SHADER_STATS_LABEL` | =label: label for shader stats output |
+| `BB_SHADER_V2` | default on (=0 / =off disables and falls back to v1): =shadow: every compiled program is also translated by the v2 translator and validated (the module is not used; wave64 only). =on: accepted vs/fs pairs (and compute dispatches) draw through the v2 modules; `BB_SHADER_V2_ALLOW` (default: all) chooses the programs. =verify: as on, and every v2 draw is also drawn by the old pipeline into a scratch target and compared on the host (use `BB_UPSCALER=none`) |
 | `BB_SHADER_V2_ALLOW` | =all or a comma-separated list of program hashes: with `BB_SHADER_V2=on`, only those programs' stages may use the v2 modules (unset: nothing allowed; `=all` lets every program the gate accepts) |
 | `BB_SHADER_V2_BUFFER` | =0 (with `BB_SHADER_V2=on`/`verify`): keep read-only V# buffers on the old path (default on: the v2 binder takes them) |
 | `BB_SHADER_V2_BUFFER_LOG` | =program hash/all (with `BB_SHADER_V2=on`/`verify`): print the V# a v2 module binds reads (once per program, bounded) |
@@ -650,8 +765,34 @@ Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame t
 | `BB_UI_TRACE` | set: draws of frames that ended without the output-size UI |
 | `BB_UI_TRIGGER_VS` | =hex hash: the vertex shader that starts the UI phase |
 | `BB_UPSCALE_BEFORE_CS` | =hex hash: upscale before that compute shader |
+| `BB_V2_BINDLESS` | =1 (with BB_SHADER_V2=on and BB_V2_BINDLESS_ALLOW): sampled images and samplers of an allowed v2 fragment program come from the set-1 descriptor arrays with the per-draw index in the push block |
+| `BB_V2_BINDLESS_ALLOW` | =hash,... / all (with BB_V2_BINDLESS=1): the fragment programs whose plain 2D sampled images and samplers may use the set-1 arrays |
+| `BB_V2_CLIP_EMULATION` | =0 / 1 (diagnostic): force the emulated clip-distance varying on or off; off keeps the host's built-in clip/cull-distance interface instead (a host without that built-in rejects those modules). Empty: no override |
+| `BB_V2_COST` | =1: the recording thread's own time in the v2 draw's prepare, binder, plan resources (buffers, tables, images), flat record and the push/descriptor writes, without BB_SECTIONS' per-section atomics (printed every 5 s) |
+| `BB_V2_DEFER_STATS` | =1: count divergent blocks by whether lane selects can be deferred, an EXEC write prevents it, or a cross-lane operation needs the current values |
+| `BB_V2_EXEC_LIFT_STATS` | =1 (default 0, with BB_V2_STRUCTURED_EXEC=1): print structured EXEC lift and rejection counters at exit |
+| `BB_V2_FLAT_STATS` | =1: how each v2 stage's flat user-data record reached stage B (the stage-A constant-ring copy, or the stream fallback) and why the ring copy was missing (printed every 5 s) |
+| `BB_V2_INTERP` | =khr / khr-host / amd (diagnostic): force the fragment interpolation interface: KHR barycentrics with the hand-written per-vertex interpolation (khr, the emulated Turing profile), KHR barycentrics with the host interpolating (khr-host), or AMD explicit vertex parameters (amd). Empty: no override |
+| `BB_V2_MATERIAL_TRACE` | =1 (with BB_V2_COST=1): count the distinct material identities among the material memo's misses, the entries found but invalidated, and the distinct bindless release epochs, to tell a varied scene or a wiped cache from a key that still changes per draw |
+| `BB_V2_MOTION_LOG` | =1: print the v2 motion plan's camera layout, slots and the extracted projection of the first draws that have one, and the instance/bone/procedural flags |
+| `BB_V2_READY_B_COUNTERS` | =1 (diagnostic, default 0): per frame-stats window, why V2Ready::PreparePass was called (pass start/pending/epoch), what its steps changed (page table, admissions, dirty tables, barriers), how many passes it ended, and the ns/call of each step |
+| `BB_V2_READY_B_PASS_TRACE` | =1 (diagnostic, default 0): per frame-stats window, how many render passes ended between two Ready draws and the caller of each EndRendering, to tell the game's own transfers and dispatches from the Ready path |
+| `BB_V2_READY_CENSUS` | =1: a periodic census of why draws are not Ready - per-draw gate and program-generation reasons, top programs by draw, and untrap chunks with their SRT words |
+| `BB_V2_READY_COST` | =nopage/nophys/nohash (default off, with BB_V2_READY): diagnostic SPIR-V variants that remove one cost component of the Ready reader for a per-draw GPU-time attribution: =nopage removes the whole guest read (page-table walk and physical load), =nophys keeps the walk and drops the physical load, =nohash replaces the T#/S# lookup with bindless index 0. The variant renders wrong values and is not for play |
+| `BB_V2_READY_LOG` | =1: diagnostic log for BB_V2_READY gate, GPU table updates, and fallback reasons |
+| `BB_V2_READY_TRACE_IMG` | =<w0>[,<w0>...] (diagnostic, default off, hex): print every pre-registration, registration, CP resolve and record of a T# whose first word is listed, and dump the live image-table entries with that word at the first verify miss |
+| `BB_V2_READY_TRACE_SMP` | =<w0>[,<w0>...] (diagnostic, default off, hex): the same trace for S# first words |
+| `BB_V2_READY_TRACE_UNADMITTED` | =1 (diagnostic, default off): print the first Ready draws whose stages read registered images/samplers although the command-processor scan did not admit the draw (a cached Ready pipeline chosen without the draw-time gate); with BB_V2_READY_CENSUS, the summary also names why each gate_gnm_unadmitted draw found no usable slot (the fold's record verdict class, or the slot check that moved) |
+| `BB_V2_READY_TRAP_STATS` | =1 (diagnostic, default 0, with BB_V2_READY_TRAP_TABLES): per window, how many trapped-chunk writes have a queued Ready reader over the 64 KiB chunk, over the 4 KiB pages the write spans, and over its exact bytes, the queue depth at those hits, and the trap path's wait cost by guest thread |
+| `BB_V2_READY_WRITE_WAIT_TEST` | =<address hex>/<size> (diagnostic, default off): a CPU fallback of an ordered command write resolves that extra guest range too, so the wait branch runs in a scene whose writes miss every Ready read; 0/0 waits for the newest queued Ready draw whatever it reads |
+| `BB_V2_SERIES_CENSUS` | =1 (with BB_V2_TABLE=1): the distribution of runs of table draws a series could merge, and why a run ends |
 | `BB_V2_SET_CENSUS` | =1: count how often a v2 draw binds the same descriptor set as the previous draw of its stages (T#/S# words, V# with generations, user data), and print a summary every 65536 v2 draws |
 | `BB_V2_SET_SKIP` | =1: (default off) an identical set of the previous draw reuses its descriptor writes and only the stage's user data and flat record are refreshed |
+| `BB_V2_TABLE` | =1 (with BB_SHADER_V2=on, default off): the push constant is a row index into a set-2 storage buffer of per-draw PushData and V# {address, size}; a table pair needs both stages |
+| `BB_V2_TABLE_LOG` | =1 (with BB_V2_TABLE=1): print the first table rows and any V# entry whose size or address looks wrong (bounded, for diagnosing a GPU fault) |
+| `BB_V2_VSHARP_VERIFY_WATCH` | =1 / chunk (default off, with BB_V2_VSHARP_INPLACE=verify): snapshot V# bytes and shader metadata at bind, print the differing words and shader on a verify mismatch, and arm a store-only hardware watchpoint on the changed bytes (=chunk: only ranges crossing a 64-KiB boundary) |
+| `BB_V2_WAVE` | =32 / 64 / stage=size,... (diagnostic): force the subgroup size the v2 modules and pipelines are built for, on the stages whose driver accepts a required size |
+| `BB_V2_WAVE64_COMPUTE` | =<hash,...> (diagnostic): build the listed compute programs' modules and pipelines for a 64-lane subgroup even when the profile (or BB_V2_WAVE) says 32 |
 | `BB_VERTEX_IN_PLACE` | =1: vertex data bound in place per frame, by why it has no VRAM copy, and what draws read of it (log lines) |
 | `BB_VK_MARKERS` | =1: the game's debug labels as Vulkan markers |
 | `BB_VK_VALIDATION` | =1: Vulkan validation layers |

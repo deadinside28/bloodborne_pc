@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
-// bbport: the registers a pipeline selection reads, kept as a 128-bit key (pipeline_select_memo.h).
-// Ported from bine (pipeline_select_memo.cpp, 2026-10-30).
 #include "render/pipeline_select_memo.h"
 
 #include <algorithm>
 #include <bit>
 #include <array>
 #include <cstdio>
-#include <cstdlib>
 #include <unordered_set>
 #include <vector>
 
@@ -31,8 +28,7 @@ int RegsState::Mode() {
     return mode;
 }
 
-RegsState::RegsState(const Gcn::Regs& regs)
-    : blocks{std::make_unique<Key[]>(Gcn::RegDirty::NumBlocks)} {
+RegsState::RegsState(const Gcn::Regs& regs) : blocks{std::make_unique<Key[]>(Gcn::RegDirty::NumBlocks)} {
     const auto ignore = [&](const auto& field) {
         const auto first = size_t(reinterpret_cast<const u8*>(&field) -
                                   reinterpret_cast<const u8*>(regs.reg_array.data())) / sizeof(u32);
@@ -260,6 +256,7 @@ RegsState::Key RegsState::Update(const Gcn::Regs& regs, const Gcn::RegDirty& pen
             frame = now_frame;
             seen_before.swap(seen_now);
             seen_now.clear();
+            (void)0;
             if ((frame % 120) == 0) {
                 std::vector<std::pair<u32, u32>> top;
                 for (u32 b = 0; b < novel.size(); ++b) {

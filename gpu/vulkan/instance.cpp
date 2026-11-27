@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "vulkan/instance.h"
+#include "vulkan/nv_emulation.h"
 #include "shim/bb_env.h"
 
 #include <algorithm>
@@ -17,6 +18,7 @@
 
 #include "bbport_toggles.h"
 #include "render/gcn_to_vk.h"
+#include "shader/abi_v2/bindless.h"
 #include "sdl_window.h"
 #include "upscale/vk_dlss.h"
 
@@ -162,7 +164,8 @@ Instance::Instance(s32 device_index, bool validation)
 
 Instance::Instance(const Frontend::WindowSystemInfo& window_info, s32 device_index,
                    bool validation, bool crash_diagnostic)
-    : instance{CreateInstance(window_info.type, validation, crash_diagnostic)} {
+    : instance{CreateInstance(window_info.type, validation, crash_diagnostic)},
+      validation_enabled{validation} {
     if (validation) {
         debug_callback = CreateDebugCallback(*instance);
     }
@@ -210,10 +213,12 @@ void Instance::PickPhysicalDevice(s32 device_index) {
 }
 
 void Instance::ReadProperties() {
+    emulates_nv_limits = NvEmulation::Enabled();
     const auto chain = physical_device.getProperties2<
         vk::PhysicalDeviceProperties2, vk::PhysicalDeviceVulkan11Properties,
         vk::PhysicalDeviceVulkan12Properties, vk::PhysicalDeviceVulkan13Properties,
-        vk::PhysicalDevicePushDescriptorPropertiesKHR, vk::PhysicalDeviceDriverProperties>();
+        vk::PhysicalDevicePushDescriptorPropertiesKHR, vk::PhysicalDeviceDriverProperties,
+        vk::PhysicalDeviceGraphicsPipelineLibraryPropertiesEXT>();
     properties = chain.get().properties;
     vk11_props = chain.get<vk::PhysicalDeviceVulkan11Properties>();
     vk12_props = chain.get<vk::PhysicalDeviceVulkan12Properties>();
@@ -222,18 +227,30 @@ void Instance::ReadProperties() {
         chain.get<vk::PhysicalDevicePushDescriptorPropertiesKHR>().maxPushDescriptors;
     const auto& driver = chain.get<vk::PhysicalDeviceDriverProperties>();
     driver_id = driver.driverID;
+    const auto& gpl_props =
+        chain.get<vk::PhysicalDeviceGraphicsPipelineLibraryPropertiesEXT>();
+    gpl_fast_linking = gpl_props.graphicsPipelineLibraryFastLinking;
+    gpl_independent_interpolation =
+        gpl_props.graphicsPipelineLibraryIndependentInterpolationDecoration;
     memory_properties = physical_device.getMemoryProperties();
 
     const auto [result, extensions] = physical_device.enumerateDeviceExtensionProperties();
     Check<"list the GPU's extensions">(result);
+    const bool keep_barycentrics =
+        emulates_nv_limits && NvEmulation::BarycentricsKept();
     available_extensions.reserve(extensions.size());
     for (const auto& extension : extensions) {
         const std::string_view name = extension.extensionName.data();
-        if (ImitateNvidia() && std::ranges::contains(NvidiaMissingExtensions, name)) {
+        const bool nv_missing =
+            std::ranges::contains(NvidiaMissingExtensions, name) &&
+            !(keep_barycentrics && name == VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
+        if (ImitateNvidia() &&
+            (nv_missing || (emulates_nv_limits && NvEmulation::ExtensionMissing(name)))) {
             continue;
         }
         available_extensions.emplace_back(name);
     }
+    subgroup_size = emulates_nv_limits ? 32u : vk11_props.subgroupSize;
 
     // In every log: reports of hangs and lost devices need it.
     std::printf("GPU: %s%s, %llu MiB VRAM; %s %s (%s), Vulkan %s\n",
@@ -267,7 +284,8 @@ void Instance::CreateDevice() {
         vk::PhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE,
         vk::PhysicalDeviceCooperativeMatrixFeaturesKHR, vk::PhysicalDeviceShaderFloat8FeaturesEXT,
         vk::PhysicalDevicePresentIdFeaturesKHR, vk::PhysicalDeviceAntiLagFeaturesAMD,
-        vk::PhysicalDeviceFaultFeaturesEXT>();
+        vk::PhysicalDeviceFaultFeaturesEXT,
+        vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT>();
     features = query.get().features;
     const auto& vk11 = query.get<vk::PhysicalDeviceVulkan11Features>();
     vk12_features = query.get<vk::PhysicalDeviceVulkan12Features>();
@@ -314,6 +332,17 @@ void Instance::CreateDevice() {
     ext.depth_clip_control = enable(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
     ext.depth_clip_enable = enable(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
     ext.vertex_input_dynamic_state = enable(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
+    const bool gpl_wanted = !bb_env_off("BB_SHADER_PRECOMPILE_GPL");
+    const auto& gpl_feats =
+        query.get<vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT>();
+    ext.graphics_pipeline_library =
+        gpl_wanted && gpl_feats.graphicsPipelineLibrary &&
+        has(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) &&
+        has(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME);
+    if (ext.graphics_pipeline_library) {
+        enable(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+        enable(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME);
+    }
     ext.list_restart = enable(VK_EXT_PRIMITIVE_TOPOLOGY_LIST_RESTART_EXTENSION_NAME);
     const auto& restart = query.get<vk::PhysicalDevicePrimitiveTopologyListRestartFeaturesEXT>();
     list_restart = restart.primitiveTopologyListRestart;
@@ -436,6 +465,7 @@ void Instance::CreateDevice() {
     // BB_ROBUSTNESS=0 (an experiment: what the bounds checks cost the GPU): buffer and image
     // robustness off (null descriptors stay). Out-of-range reads are then undefined.
     static const bool robust_access = !bb_env_off("BB_ROBUSTNESS");
+    static const bool bindless_requested = !bb_env_off("BB_V2_BINDLESS");
     // The features the port uses, of those the GPU has.
     vk::PhysicalDeviceFeatures2 core{
         .features{
@@ -463,6 +493,8 @@ void Instance::CreateDevice() {
             .shaderStorageImageMultisample = features.shaderStorageImageMultisample,
             .shaderStorageImageWriteWithoutFormat =
                 features.shaderStorageImageWriteWithoutFormat, // FSR 3
+            .shaderSampledImageArrayDynamicIndexing =
+                bindless_requested && features.shaderSampledImageArrayDynamicIndexing,
             .shaderClipDistance = features.shaderClipDistance,
             .shaderFloat64 = features.shaderFloat64,
             .shaderInt64 = features.shaderInt64,
@@ -475,6 +507,7 @@ void Instance::CreateDevice() {
         .storageBuffer16BitAccess = vk11.storageBuffer16BitAccess,
         .shaderDrawParameters = vk11.shaderDrawParameters,
     };
+    shader_draw_parameters = vk11.shaderDrawParameters;
     vk::PhysicalDeviceVulkan12Features enable12{
         .samplerMirrorClampToEdge = vk12_features.samplerMirrorClampToEdge,
         .drawIndirectCount = vk12_features.drawIndirectCount,
@@ -483,6 +516,13 @@ void Instance::CreateDevice() {
         .shaderSharedInt64Atomics = vk12_features.shaderSharedInt64Atomics,
         .shaderFloat16 = vk12_features.shaderFloat16,
         .shaderInt8 = vk12_features.shaderInt8,
+        .descriptorIndexing = bindless_requested && vk12_features.descriptorIndexing,
+        .shaderSampledImageArrayNonUniformIndexing =
+            bindless_requested && vk12_features.shaderSampledImageArrayNonUniformIndexing,
+        .descriptorBindingSampledImageUpdateAfterBind =
+            bindless_requested && vk12_features.descriptorBindingSampledImageUpdateAfterBind,
+        .descriptorBindingPartiallyBound =
+            bindless_requested && vk12_features.descriptorBindingPartiallyBound,
         .scalarBlockLayout = vk12_features.scalarBlockLayout,
         .uniformBufferStandardLayout = vk12_features.uniformBufferStandardLayout,
         .separateDepthStencilLayouts = vk12_features.separateDepthStencilLayouts,
@@ -494,6 +534,7 @@ void Instance::CreateDevice() {
         .vulkanMemoryModelDeviceScope = vk12_features.vulkanMemoryModelDeviceScope,
         .shaderOutputLayer = vk12_features.shaderOutputLayer,
     };
+    enable12.shaderSubgroupExtendedTypes = vk12_features.shaderSubgroupExtendedTypes;
     vk::PhysicalDeviceVulkan13Features enable13{
         .robustImageAccess = robust_access && vk13_features.robustImageAccess,
         .shaderDemoteToHelperInvocation = vk13_features.shaderDemoteToHelperInvocation,
@@ -517,6 +558,8 @@ void Instance::CreateDevice() {
     vk::PhysicalDeviceDepthClipEnableFeaturesEXT clip_enable{.depthClipEnable = true};
     vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT vertex_input{
         .vertexInputDynamicState = true};
+    vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl{
+        .graphicsPipelineLibrary = true};
     vk::PhysicalDevicePrimitiveTopologyListRestartFeaturesEXT list_restart_enable{
         .primitiveTopologyListRestart = list_restart,
         .primitiveTopologyPatchListRestart = patch_list_restart};
@@ -575,6 +618,7 @@ void Instance::CreateDevice() {
     link_if(ext.depth_clip_control, clip_control);
     link_if(ext.depth_clip_enable, clip_enable);
     link_if(ext.vertex_input_dynamic_state, vertex_input);
+    link_if(ext.graphics_pipeline_library, gpl);
     link_if(ext.list_restart, list_restart_enable);
     link_if(ext.barycentric, barycentric);
     link_if(ext.provoking_vertex, provoking);
@@ -630,6 +674,25 @@ void Instance::CreateDevice() {
     }
     device = Check<"create the Vulkan device">(std::move(created));
     VULKAN_HPP_DEFAULT_DISPATCHER.init(*device);
+    bindless = bindless_requested && vk12_features.descriptorIndexing &&
+               features.shaderSampledImageArrayDynamicIndexing &&
+               vk12_features.shaderSampledImageArrayNonUniformIndexing &&
+               vk12_features.descriptorBindingSampledImageUpdateAfterBind &&
+               vk12_features.descriptorBindingPartiallyBound &&
+               vk12_props.maxPerStageDescriptorUpdateAfterBindSampledImages >=
+                   Shader::AbiV2::BindlessImageCapacityTotal &&
+               vk12_props.maxDescriptorSetUpdateAfterBindSampledImages >=
+                   Shader::AbiV2::BindlessImageCapacityTotal &&
+               vk12_props.maxPerStageDescriptorUpdateAfterBindSamplers >=
+                   Shader::AbiV2::BindlessSamplerCapacity &&
+               vk12_props.maxDescriptorSetUpdateAfterBindSamplers >=
+                   Shader::AbiV2::BindlessSamplerCapacity &&
+               properties.limits.maxPushConstantsSize >=
+                   Shader::AbiV2::BindlessPushOffset +
+                       sizeof(Shader::AbiV2::BindlessPushData);
+    if (bindless_requested) {
+        std::printf("V2 bindless: %s\n", bindless ? "device support ok" : "unsupported");
+    }
     // An extension the driver lists and enables but whose commands it does not resolve counts
     // as missing: calling them jumped to address 0 (NVIDIA 595, #161; Intel ANV, #177).
     const auto& dispatch = VULKAN_HPP_DEFAULT_DISPATCHER;
@@ -979,6 +1042,124 @@ vk::Format Instance::GetSupportedFormat(vk::Format format, vk::FormatFeatureFlag
     default:
         return format;
     }
+}
+
+namespace {
+
+bool ListedComputeWave64(u64 program_hash) {
+    static const std::vector<u64> listed = [] {
+        std::vector<u64> out;
+        const char* env = bb_env("BB_V2_WAVE64_COMPUTE");
+        if (env == nullptr || env[0] == '\0') {
+            return out;
+        }
+        std::string_view rest{env};
+        while (!rest.empty()) {
+            const size_t comma = rest.find(',');
+            std::string_view item = rest.substr(0, comma);
+            rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+            if (item.starts_with("0x") || item.starts_with("0X")) {
+                item.remove_prefix(2);
+            }
+            const std::string text{item};
+            char* end = nullptr;
+            const unsigned long long hash = std::strtoull(text.c_str(), &end, 16);
+            if (end == text.c_str() || *end != '\0') {
+                std::printf("GPU: BB_V2_WAVE64_COMPUTE: ignoring '%s' (expected a hex hash)\n",
+                            std::string(item).c_str());
+                continue;
+            }
+            out.push_back(u64(hash));
+        }
+        return out;
+    }();
+    return std::ranges::contains(listed, program_hash);
+}
+
+} // namespace
+
+bool Instance::ForcesComputeWave64(u64 program_hash) const {
+    return ListedComputeWave64(program_hash) &&
+           IsSubgroupSize64Supported(vk::ShaderStageFlagBits::eCompute);
+}
+
+u32 Instance::ComputeSubgroupSize(u64 program_hash) const {
+    if (ForcesComputeWave64(program_hash)) {
+        return 64;
+    }
+    return SubgroupSize(vk::ShaderStageFlagBits::eCompute);
+}
+
+u32 Instance::ForcedWaveSize(vk::ShaderStageFlagBits stage) const {
+    struct Forced {
+        vk::ShaderStageFlagBits stage;
+        u32 size;
+    };
+    static const std::vector<Forced> forced = [] {
+        std::vector<Forced> out;
+        const char* env = bb_env("BB_V2_WAVE");
+        if (env == nullptr || env[0] == '\0') {
+            return out;
+        }
+        std::string_view rest{env};
+        while (!rest.empty()) {
+            const size_t comma = rest.find(',');
+            std::string_view item = rest.substr(0, comma);
+            rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+            const size_t equals = item.find('=');
+            const std::string_view name = equals == std::string_view::npos
+                                              ? std::string_view{"*"}
+                                              : item.substr(0, equals);
+            const std::string_view number = equals == std::string_view::npos
+                                                ? item
+                                                : item.substr(equals + 1);
+            const std::string text{number};
+            char* end = nullptr;
+            const u32 size = u32(std::strtoul(text.c_str(), &end, 10));
+            if (end == text.c_str() || *end != '\0' || (size != 32 && size != 64)) {
+                std::printf("GPU: BB_V2_WAVE: ignoring '%s' (expected 32 or 64)\n",
+                            std::string(item).c_str());
+                continue;
+            }
+            const auto add = [&out, size](vk::ShaderStageFlagBits forced_stage) {
+                out.push_back({forced_stage, size});
+            };
+            if (name == "*") {
+                for (const vk::ShaderStageFlagBits forced_stage :
+                     {vk::ShaderStageFlagBits::eVertex,
+                      vk::ShaderStageFlagBits::eTessellationControl,
+                      vk::ShaderStageFlagBits::eTessellationEvaluation,
+                      vk::ShaderStageFlagBits::eGeometry,
+                      vk::ShaderStageFlagBits::eFragment,
+                      vk::ShaderStageFlagBits::eCompute}) {
+                    add(forced_stage);
+                }
+            } else if (name == "vertex") {
+                add(vk::ShaderStageFlagBits::eVertex);
+            } else if (name == "tess_control" || name == "tcs") {
+                add(vk::ShaderStageFlagBits::eTessellationControl);
+            } else if (name == "tess_eval" || name == "tes") {
+                add(vk::ShaderStageFlagBits::eTessellationEvaluation);
+            } else if (name == "geometry" || name == "gs") {
+                add(vk::ShaderStageFlagBits::eGeometry);
+            } else if (name == "fragment" || name == "fs") {
+                add(vk::ShaderStageFlagBits::eFragment);
+            } else if (name == "compute" || name == "cs") {
+                add(vk::ShaderStageFlagBits::eCompute);
+            }
+        }
+        return out;
+    }();
+    for (const Forced& choice : forced) {
+        if (choice.stage != stage) {
+            continue;
+        }
+        if ((choice.size == 32 && IsSubgroupSize32Supported(stage)) ||
+            (choice.size == 64 && IsSubgroupSize64Supported(stage))) {
+            return choice.size;
+        }
+    }
+    return 0;
 }
 
 } // namespace Vulkan

@@ -43,8 +43,8 @@ u32 InsertPhis(const Cfg::Program& cfg, Program& program,
                 phi.result = program.AddValue(phi.type, phi.uniform, ValueKind::Phi, var);
                 program.Value(phi.result).block = block.order;
                 program.Value(phi.result).index = u32(block.phis.size());
-                phi.incoming.assign(block_count, NoValue);
-                block.phis.push_back(std::move(phi));
+                program.AssignIncoming(phi, u32(block_count), NoValue);
+                block.phis.push_back(phi);
                 ++count;
                 const bool is_def =
                     std::find(def_blocks[var].begin(), def_blocks[var].end(), d) !=

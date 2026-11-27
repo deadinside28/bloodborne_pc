@@ -128,6 +128,7 @@ struct Buffer {
     std::span<u8> mapped_data{};
     bool is_coherent{};
     bool device_local{}; ///< the allocation's memory type has VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+    bool is_chunk_buffer = false;
     MemoryType mem_type{MemoryType::DeviceLocal};
     /// Bytes the allocation holds when more than size_bytes (a pooled mirror, BufferCache::LayerNewMirror).
     u64 alloc_bytes = 0;
@@ -153,6 +154,22 @@ struct StreamBuffer : public Buffer {
     [[nodiscard]] u64 LastTick() const noexcept {
         return last_tick;
     }
+    [[nodiscard]] u64 Lap() const noexcept {
+        return lap;
+    }
+    [[nodiscard]] bool Touch(u64 offset, u64 size, u64 expected_lap, u64 tick) noexcept {
+        std::scoped_lock lock{mutex};
+        if (expected_lap != lap || size == 0 || offset + size > cursor) {
+            return false;
+        }
+        const u32 first = SectionOf(offset);
+        const u32 last = SectionOf(offset + size - 1);
+        for (u32 section = first; section <= last && section < Sections; ++section) {
+            section_ticks[section] = std::max(section_ticks[section], tick);
+        }
+        last_tick = std::max(last_tick, tick);
+        return true;
+    }
     /// Copies `size` bytes from `src` into new space; its offset.
     u64 Copy(auto src, size_t size, size_t alignment = 0) {
         const auto [data, offset] = Map(size, alignment);
@@ -169,8 +186,12 @@ private:
     bool Prepare(u64 size, u64 alignment, bool allow_wait);
     /// The pending space is used by the current submission.
     void Advance();
+    [[nodiscard]] u32 SectionOf(u64 offset) const noexcept {
+        return section_bytes ? u32(offset / section_bytes) : 0;
+    }
 
     Vulkan::Scheduler& scheduler;
+    mutable std::mutex mutex;
     vk::DeviceSize atom_size{};
     u64 section_bytes = 1;
     std::array<u64, Sections> section_ticks{}; ///< newest submission in each (0: none)
@@ -179,6 +200,7 @@ private:
     u64 pending_offset = 0;
     u64 pending_size = 0; ///< the mapped space
     u64 last_tick = 0;
+    u64 lap = 0;
 };
 
 } // namespace VideoCore

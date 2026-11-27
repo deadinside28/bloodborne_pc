@@ -5,9 +5,13 @@
 
 #include "bbport_button_prompts.h"
 #include "shim/bb_env.h"
+#include "render/bindless.h"
 #include "render/raster_internal.h"
 #include "render/shader_v2.h"
+#include "render/v2_ready.h"
 #include "render/v2_set_skip.h"
+#include "render/v2_vsharp_bind.h"
+#include "shader/v2/inject.h"
 #include "shader/v2/plan/plan.h"
 #include "upscale/motion_history.h"
 
@@ -285,8 +289,61 @@ void NoteResStats(const Pipeline* pipeline) {
 
 bool Rasterizer::BindResources(const Pipeline* pipeline) {
     BB_SECTION(BindResources);
-    if (V2SetSkip::SkipEnabled()) {
+    if (pipeline->UsesReady()) {
+        draw_bindings.push_data = MakeUserData(Regs());
+        PrepareReadyResources(*pipeline, draw_bindings);
+        if (pipeline->IsCompute() && pipeline->UsesReadyImages()) {
+            for (const auto* stage : pipeline->GetStages()) {
+                if (stage == nullptr) {
+                    continue;
+                }
+                const auto ud = stage->UserData();
+                const bool force_degamma = pipeline->ReadyForceDegamma(u32(stage->sw_stage));
+                for (const auto& desc : pipeline->V2Descriptors(u32(stage->sw_stage))) {
+                    std::array<u32, 8> words{};
+                    if (!V2BindTables::Resolve(desc, ud, words)) {
+                        continue;
+                    }
+                    if (desc.kind == ShaderV2::DescriptorKind::SampledImage ||
+                        desc.kind == ShaderV2::DescriptorKind::StorageImage) {
+                        u32 spec_key = 0;
+                        u8 bindless_kind = 0;
+                        bool is_null = false;
+                        if (ShaderV2::MatchReadyImageSlot(std::span<const u32, 8>{words}, desc.usage,
+                                                          force_degamma, spec_key, bindless_kind,
+                                                          is_null) &&
+                            !is_null) {
+                            (void)V2Ready::PreRegisterImageSlot(words, spec_key);
+                        }
+                    } else if (desc.kind == ShaderV2::DescriptorKind::Sampler) {
+                        const std::array<u32, 4> s4{words[0], words[1], words[2], words[3]};
+                        u32 spec_key = 0;
+                        bool is_null = false;
+                        if (ShaderV2::MatchReadySamplerSlot(s4, desc.usage, desc.sampler_edits,
+                                                            spec_key, is_null,
+                                                            desc.apply_scene_mip_bias) &&
+                            !is_null) {
+                            (void)V2Ready::PreRegisterSamplerSlot(s4, spec_key);
+                        }
+                    }
+                }
+            }
+        }
+        if (V2Ready::Available() &&
+            (V2Ready::NeedsEpochSync() || V2Ready::HasPendingWork())) {
+            if (scheduler.IsRendering()) {
+                scheduler.EndRendering();
+            }
+            V2Ready::PreparePass(*this);
+        }
+        return true;
+    }
+    const bool set_skip =
+        V2SetSkip::SkipEnabled() && !pipeline->HasBindless() && !pipeline->UsesTable();
+    if (set_skip) {
         V2SetSkip::BeginDraw(&draw_bindings, *pipeline);
+    } else if (V2SetSkip::SkipEnabled() && pipeline->IsCompute()) {
+        V2SetSkip::Invalidate();
     }
     auto& set_write_index = draw_bindings.set_write_index;
     auto& set_writes = draw_bindings.set_writes;
@@ -298,6 +355,11 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
     auto& pipeline_is_compute = draw_bindings.pipeline_is_compute;
     auto& texture_task = draw_bindings.texture_task;
     auto& draw_inputs = draw_bindings.draw_inputs;
+    draw_bindings.bindless_push = {};
+    draw_bindings.bindless_descriptor_written = false;
+    if (pipeline->HasBindless()) {
+        Bindless::NotifyTick(scheduler.CurrentTick());
+    }
     NoteResStats(pipeline);
     // BB_EXP_BARRIER_ALL=1 (experiment): a full memory barrier before every draw and dispatch.
     static const bool barrier_all = bb_env("BB_EXP_BARRIER_ALL") != nullptr;
@@ -361,6 +423,15 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
             std::printf("Upscaler: scene texture LOD bias %.2f\n", draw_bindings.sampler_lod_bias);
         }
     }
+    V2Ready::SetSceneMipBias(
+        (!BbToggle::Disabled(BbToggle::SceneMipBias) && upscaler) ? upscaler->SceneMipBias() : 0.0f);
+    draw_bindings.ClearDescriptorWrites();
+    draw_bindings.table_row = ~0u;
+    if (pipeline->UsesTable()) {
+        draw_bindings.table_address.fill(0);
+        draw_bindings.table_size.fill(0);
+        draw_bindings.table_complete = true;
+    }
 
     bool uses_dma = false;
 
@@ -386,6 +457,11 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
     // Bind resource buffers and textures.
     Shader::Backend::Bindings binding{};
     draw_bindings.push_data = MakeUserData(Regs());
+    if (pipeline->HasModPush()) {
+        draw_bindings.mod_push = pipeline->ModPush();
+        GcnV2::Inject::ApplyLiveParams(draw_bindings.mod_push.params);
+        draw_bindings.mod_push.clock[0] = GcnV2::Inject::Seconds();
+    }
     if (pipeline->V2Stages() != 0 || !HelperEligible(pipeline)) {
         ++helper_serial;
         for (const auto* stage : pipeline->GetStages()) {
@@ -394,24 +470,31 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
             }
             const u32 stage_index = u32(stage->sw_stage);
             if ((pipeline->V2Stages() & (1u << stage_index)) != 0) {
+                if (stage->sw_stage == Shader::SwStage::TessellationControl) {
+                    VsharpBind::NoteDrawBind(*pipeline);
+                }
                 // One call into the v2 binder: the Plan descriptors (sampled images, samplers,
                 // constant tables), the stage's packed user-data slots and its flattened record.
                 const bool vertex = stage->sw_stage == Shader::SwStage::Vertex;
                 const auto before = binding;
                 binding = Shader::Backend::StageStart(vertex, binding);
                 const PreparedStage* prepared = FindPreparedStage(*stage);
-                if (V2SetSkip::SkipEnabled() && !pipeline_is_compute &&
+                if (set_skip && !pipeline_is_compute &&
                     V2StageReusable(draw_bindings, *pipeline, *stage, stage_index)) {
-                    stage->PushUd(binding, push_data);
+                    if (stage->V2PacksUserData()) {
+                        stage->PushUd(binding, push_data);
+                    }
                     {
                         BB_SECTION(V2Bind);
-                        V2ReplayStage(draw_bindings, *stage, stage_index, set_write_index, uses_dma);
+                        V2ReplayStage(draw_bindings, *stage, stage_index, set_write_index, uses_dma,
+                                      (pipeline->V2FlatStages() & (1u << stage_index)) != 0);
                     }
                 } else {
                     BB_SECTION(V2Bind);
                     BindV2Descriptors(*pipeline, *stage, stage_index,
-                                      pipeline->V2Descriptors(stage_index), binding, push_data,
-                                      uses_dma, set_write_index, prepared, draw_bindings);
+                                      pipeline->V2Descriptors(stage_index), binding,
+                                      draw_bindings.push_data, uses_dma,
+                                      draw_bindings.set_write_index, prepared, draw_bindings);
                 }
                 if (vertex) {
                     binding = before;
@@ -499,8 +582,11 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
         }
     }
 
-    if (pipeline->V2Stages() != 0) {
+    if (set_skip && pipeline->V2Stages() != 0) {
         V2SetSkip::FinishDraw(*pipeline, pipeline->IsCompute(), push_data);
+    }
+    if (ShaderV2::ReadyWanted() && !pipeline->IsCompute()) {
+        V2Ready::NoteReadyDraw(false);
     }
 
     if (uses_dma) {

@@ -25,6 +25,7 @@
 #include "render/vk_low_latency.h"
 #include "upscale/vk_frame_generation.h"
 #include "upscale/vk_temporal_upscaler.h"
+#include "render/bindless.h"
 #include "render/rasterizer.h"
 #include "vulkan/platform.h"
 
@@ -653,6 +654,7 @@ void Presenter::RecordPresent(vk::CommandBuffer cmdbuf, const Frame* frame, vk::
 
 void Presenter::Present(Frame* frame, bool is_reusing_frame, bool) {
     BbTimeline::Note(BbTimeline::PresentBegin);
+    Bindless::PollGpu(draw_scheduler);
     const auto release = [&] {
         if (!is_reusing_frame) {
             ReleaseFrame(frame);

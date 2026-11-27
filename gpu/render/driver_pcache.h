@@ -37,6 +37,32 @@ namespace DriverPcache {
 /// threads at once.
 [[nodiscard]] std::shared_mutex& CacheMutex();
 
+class PipelineCreateLock {
+public:
+    explicit PipelineCreateLock(bool serialize) : serialize{serialize} {
+        if (serialize) {
+            CacheMutex().lock();
+        } else {
+            CacheMutex().lock_shared();
+        }
+    }
+    ~PipelineCreateLock() {
+        if (serialize) {
+            CacheMutex().unlock();
+        } else {
+            CacheMutex().unlock_shared();
+        }
+    }
+
+    PipelineCreateLock(const PipelineCreateLock&) = delete;
+    PipelineCreateLock& operator=(const PipelineCreateLock&) = delete;
+    PipelineCreateLock(PipelineCreateLock&&) = delete;
+    PipelineCreateLock& operator=(PipelineCreateLock&&) = delete;
+
+private:
+    bool serialize;
+};
+
 /// Copies the cache to disk periodically and on destruction. The device and the cache must
 /// outlive it (PipelineCache destroys it before its own pipeline cache).
 class Saver {

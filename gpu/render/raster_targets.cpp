@@ -5,6 +5,7 @@
 
 #include <bit>
 #include "render/raster_internal.h"
+#include "render/v2_ready.h"
 #include "shim/bb_env.h"
 
 namespace Vulkan {
@@ -163,6 +164,9 @@ void Rasterizer::PrepareRenderState(const GraphicsPipeline* pipeline) {
             col_buf, hint));
         auto& image = texture_cache.GetImage(image_id);
         image.binding.is_target = 1u;
+        if (target_mask != 0) {
+            V2Ready::NoteWrittenTarget(image_id);
+        }
     }
 
     if ((regs.depth_control.depth_enable && regs.depth_buffer.DepthValid()) ||
@@ -180,6 +184,10 @@ void Rasterizer::PrepareRenderState(const GraphicsPipeline* pipeline) {
             tag, regs.depth_buffer, regs.depth_view, regs.depth_control, htile_address, hint));
         auto& image = texture_cache.GetImage(image_id);
         image.binding.is_target = 1u;
+        if (regs.depth_control.depth_write_enable ||
+            (image.info.props.has_stencil && regs.depth_control.stencil_enable)) {
+            V2Ready::NoteWrittenTarget(image_id);
+        }
     } else {
         draw_bindings.db_desc.first = {};
     }
@@ -426,6 +434,9 @@ void Rasterizer::BindColorAttachments(RenderState& state, const GraphicsPipeline
             image = &texture_cache.GetImage(image_id);
         }
         texture_cache.UpdateImage(image_id);
+        if (regs.color_target_mask.GetMask(cb) != 0) {
+            V2Ready::NoteWrittenTarget(image_id);
+        }
         runtime.SetBackingSamples(image, key.color_samples[cb]);
         const auto& view = texture_cache.FindRenderTarget(image_id, desc);
         const u32 slice = view.info.range.base.layer;
@@ -523,6 +534,10 @@ void Rasterizer::BindDepthAttachment(RenderState& state, bool reduced, TargetRed
     const bool has_stencil = image.info.props.has_stencil;
     const bool storage = desc.view_info.is_storage;
     const bool stencil_write = has_stencil && regs.depth_control.stencil_enable && !storage;
+    if (regs.depth_control.depth_write_enable || stencil_write || is_depth_clear ||
+        is_stencil_clear) {
+        V2Ready::NoteWrittenTarget(image_id);
+    }
     const auto layout = storage ? (has_stencil ? vk::ImageLayout::eDepthStencilAttachmentOptimal
                                                : vk::ImageLayout::eDepthAttachmentOptimal)
                         : stencil_write ? vk::ImageLayout::eDepthReadOnlyStencilAttachmentOptimal
@@ -841,7 +856,9 @@ void Rasterizer::Resolve() {
     VideoCore::TextureCache::ImageDesc src_desc{regs.color_buffers[0], CbExtent(0)};
     VideoCore::TextureCache::ImageDesc dst_desc{regs.color_buffers[1], CbExtent(1)};
     auto& src = texture_cache.GetImage(texture_cache.FindImage(src_desc, true));
-    auto& dst = texture_cache.GetImage(texture_cache.FindImage(dst_desc, true));
+    const auto dst_id = texture_cache.FindImage(dst_desc, true);
+    V2Ready::NoteWrittenTarget(dst_id);
+    auto& dst = texture_cache.GetImage(dst_id);
     const VAddr src_address = regs.color_buffers[0].Address();
     const VAddr dst_address = regs.color_buffers[1].Address();
     ScopeMarker("Resolve:MRT0={:#x}:MRT1={:#x}", fmt::make_format_args(src_address, dst_address),
@@ -863,7 +880,9 @@ void Rasterizer::DepthStencilCopy(bool is_depth, bool is_stencil) {
     auto read_desc = desc(false);
     auto write_desc = desc(true);
     auto& read_image = texture_cache.GetImage(texture_cache.FindImage(read_desc));
-    auto& write_image = texture_cache.GetImage(texture_cache.FindImage(write_desc));
+    const auto write_id = texture_cache.FindImage(write_desc);
+    V2Ready::NoteWrittenTarget(write_id);
+    auto& write_image = texture_cache.GetImage(write_id);
     VideoCore::SubresourceRange range;
     range.base.layer = regs.depth_view.slice_start;
     range.extent.layers = regs.depth_view.NumSlices() - range.base.layer;

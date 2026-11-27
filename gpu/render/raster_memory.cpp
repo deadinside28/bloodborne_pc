@@ -9,6 +9,8 @@
 // the CPU does it in decode order.
 
 #include "render/raster_internal.h"
+#include "render/v2_ready.h"
+#include "render/v2_ready_ce_ring.h"
 
 namespace Vulkan {
 
@@ -36,6 +38,7 @@ void Rasterizer::FillBuffer(VAddr address, u32 num_bytes, u32 value, bool is_gds
             FrameCapture::Note(note);
         }
         if (!GpuHolds(buffer_cache, address, num_bytes)) {
+            WaitForReadyReadsOf(address, num_bytes);
             BbFreeCheck::Check(address, num_bytes, &value, BbFreeCheck::DmaFill);
             u32* words = std::bit_cast<u32*>(address);
             std::fill(words, words + num_bytes / sizeof(u32), value);
@@ -62,6 +65,7 @@ void Rasterizer::CopyBuffer(VAddr dst, VAddr src, u32 num_bytes, bool dst_gds, b
         !buffer_cache.IsRegionGpuModified(src, num_bytes) &&
         !VideoCore::BufferCache::LayerMirrored(src, num_bytes) &&
         !texture_cache.FindImageFromRange(src, num_bytes)) {
+        WaitForReadyReadsOf(dst, num_bytes);
         BbFreeCheck::Check(dst, num_bytes, std::bit_cast<const void*>(src), BbFreeCheck::DmaCopy);
         std::memcpy(std::bit_cast<void*>(dst), std::bit_cast<void*>(src), num_bytes);
         BbWriteLog::Note(dst, std::bit_cast<const void*>(dst), num_bytes, BbWriteLog::Dma);
@@ -79,6 +83,7 @@ void Rasterizer::CopyBuffer(VAddr dst, VAddr src, u32 num_bytes, bool dst_gds, b
 }
 
 bool Rasterizer::InvalidateMemory(VAddr addr, u64 size, bool assume_locks) {
+    V2ReadyCeRing::InvalidateRange(addr, size);
     DrainDrawPipe();
     if (!IsMapped(addr, size)) {
         return false; // the GPU does not use it
@@ -94,6 +99,7 @@ void Rasterizer::NoteAssetWrite(VAddr addr, u64 size) {
 }
 
 void Rasterizer::InvalidateAfterWrite(VAddr addr, u64 size) {
+    V2ReadyCeRing::InvalidateRange(addr, size);
     if (!buffer_cache.IsRegionGpuModified(addr, size)) {
         InvalidateMemory(addr, size);
         return;
@@ -107,6 +113,7 @@ void Rasterizer::InvalidateAfterWrite(VAddr addr, u64 size) {
 }
 
 void Rasterizer::NoteCommandWrite(VAddr addr, const void* data, u64 size, bool recording_thread) {
+    V2ReadyCeRing::InvalidateRange(addr, size);
     if (!IsMapped(addr, size)) {
         return; // the GPU does not use it
     }
@@ -168,10 +175,12 @@ void Rasterizer::MapMemory(VAddr addr, u64 size) {
         std::scoped_lock lock{mapped_ranges_mutex};
         mapped_ranges += decltype(mapped_ranges)::interval_type::right_open(addr, addr + size);
     }
+    buffer_cache.LayerNoteReadyMap(addr, size);
 }
 
 void Rasterizer::UnmapMemory(VAddr addr, u64 size) {
     buffer_cache.UnmapInPlace(addr, size);
+    V2Ready::NotePageTableUnmapped();
     buffer_cache.DropTwins(addr, size);
     DrainDrawPipe();
     buffer_cache.InvalidateMemory(addr, size);

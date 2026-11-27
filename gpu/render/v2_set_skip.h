@@ -5,7 +5,9 @@
 // when every v2 stage of the same pipeline resolves to the identical set. The reused descriptor
 // writes and infos stay in the DrawBindingContext (they are only recorded once per draw, the
 // arrays are not cleared); the flat user data and the push constants are refreshed per draw and
-// the per-draw side effects (image flags, barriers, bound ranges) are replayed.
+// the per-draw side effects (image flags, barriers, bound ranges) are replayed. A stage keeps a
+// small ring of memos keyed by pipeline, so draws that alternate pipelines within one render
+// pass still find their previous set.
 #pragma once
 
 #include <span>
@@ -42,10 +44,41 @@ inline bool CensusEnabled() {
     static const bool on = bb_env_on("BB_V2_SET_CENSUS") != 0;
     return on;
 }
-/// BB_V2_SET_SKIP: default off (the measured gain is ~0.1 us/draw), =1 reuses an identical stage set.
+/// BB_V2_SET_SKIP: off by default (measured: 4.5% of v2 stages reuse their set in Bloodborne's
+/// DLC scene, too little for a default), =1 reuses an identical stage set.
 inline bool SkipEnabled() {
     static const bool on = bb_env_on("BB_V2_SET_SKIP") != 0;
     return on;
+}
+
+/// NoteBufferUse's ring field for BB_GNM_DIRECT_CONSTS: the binding is not a ring copy but the
+/// guest range itself; ring_offset then carries the direct offset and buffer the guest chunk.
+inline constexpr u32 DirectUseRing = ~1u;
+
+/// Captured bindings kept per stage: a pass that alternates a few pipelines (the world and the
+/// UI, say) still finds each pipeline's previous set instead of only the immediately previous
+/// draw's. Four keeps the memo small; the least recently captured slot is overwritten.
+inline constexpr u32 MemoSlots = 4;
+
+/// The slot a capture of (ctx, pipeline, pgm) writes: the matching slot, else a free one, else
+/// the least recently captured. Templated so the memo ring's layout stays private.
+template <typename Memos>
+[[nodiscard]] u32 MemoSlotFor(const Memos& slots, const void* ctx, const void* pipeline,
+                              u64 pgm) {
+    u32 oldest = 0;
+    for (u32 i = 0; i < slots.size(); ++i) {
+        const auto& memo = slots[i];
+        if (!memo.valid) {
+            return i;
+        }
+        if (memo.ctx == ctx && memo.pipeline == pipeline && memo.pgm == pgm) {
+            return i;
+        }
+        if (memo.serial < slots[oldest].serial) {
+            oldest = i;
+        }
+    }
+    return oldest;
 }
 
 /// The kinds a plan slot resolves to. Encoded without the v2 plan headers so this module does not
@@ -89,15 +122,33 @@ void MarkStageUnreusable(u32 stage_index);
 
 /// The V# binding a buffer descriptor resolved to (ring or guest/cache range).
 void NoteBufferUse(u32 stage_index, const VideoCore::Buffer* buffer, u64 descriptor_offset,
-                   u64 guest_size, VAddr guest, u64 tick, u64 epoch, u64 generation, u32 ring,
-                   u64 ring_offset, u32 ring_size, u32 buffer_index, u8 offset_index, u8 adjust,
-                   bool bound, bool reusable);
+                   u64 guest_size, VAddr guest, u64 tick, u64 epoch, u64 generation, u32 second,
+                   u32 ring, u64 ring_offset, u32 ring_size, u32 buffer_index, u8 offset_index,
+                   u8 adjust, bool bound, bool reusable);
+
+/// A guest constant table a table V# reads its stride from: the binder snapshots the range into
+/// the stream ring and binds it at AbiV2::ConstantTableBinding(root). The skip repeats that
+/// snapshot on replay (a ring slot may have been recycled since the capture).
+struct TableBindingMemo {
+    u32 root = 0;
+    u32 bytes = 0; ///< the aligned range the binder binds
+};
 
 /// The stage's bind is done: keep its slots, the descriptor infos it wrote and the ctx slice it
 /// appended for the next draw (`image_infos`/`buffer_infos`: the ctx arrays' data pointers).
-void CaptureStage(u32 stage_index, const void* image_infos, u32 image_begin, u32 image_count,
-                  const void* buffer_infos, u32 buffer_begin, u32 buffer_count, u32 write_begin,
-                  u32 write_count, bool uses_dma, u64 lod_bias, bool force_aniso, u64 ta_bc);
+/// `flat_bound`: the stage pushed its flat user-data record as the first buffer info of the
+/// slice (a stage whose module reads no such record pushes none). `tables`: the table ranges the
+/// binder snapshotted, in its write order.
+void CaptureStage(u32 stage_index, bool flat_bound, std::span<const TableBindingMemo> tables,
+                  const void* image_infos, u32 image_begin,
+                  u32 image_count, const void* buffer_infos, u32 buffer_begin, u32 buffer_count,
+                  u32 write_begin, u32 write_count, bool uses_dma, u64 lod_bias, bool force_aniso,
+                  u64 ta_bc);
+
+/// A render-pass or barrier boundary: memos captured before it are no longer replayable (the
+/// pass's image state and the bind-time layout/access side effects were resolved against the
+/// old one). Called from every thread; a prepare thread drops its memos on its next draw.
+void Invalidate();
 
 /// The draw's binding phase is done: compare its stages with the previous draw's and count.
 /// `compute`: dispatches are counted apart from draws.

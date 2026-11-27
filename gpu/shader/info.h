@@ -83,6 +83,7 @@ struct InfoPersistent {
 
     u8 mrt_mask{};
     bool has_fetch_shader{};
+    bool fetch_shader_invalid{};
     bool has_bitwise_xor{};
     bool uses_dma{};
 
@@ -187,6 +188,7 @@ struct Info : InfoPersistent {
     static constexpr u32 MaxUdSnapshots = 6;
     static inline thread_local UdSnapshot ud_snapshots[MaxUdSnapshots];
     static inline thread_local u32 num_ud_snapshots = 0;
+    static inline thread_local u64 ud_snapshot_epoch = 0;
 
     const UdSnapshot* Snapshot() const noexcept {
         for (u32 i = 0; i < num_ud_snapshots; ++i) {
@@ -248,6 +250,10 @@ struct Info : InfoPersistent {
         }
         std::memcpy(&data, base + dword_offset, sizeof(T));
         return data;
+    }
+
+    bool V2PacksUserData() const noexcept {
+        return sw_stage == SwStage::Vertex || sw_stage == SwStage::Fragment;
     }
 
     /// Copies the user data registers the shader reads into the push data.

@@ -121,7 +121,8 @@ if [[ ${1:-} == --test ]]; then
     gpu_tests=(trophy-test motion-history-test motion-shader-test ui-composition-test cp-decoder-test
                fx-init-clear-test effect-flags-test guest-memory-type-test settings-test
                camera-matrices-test scene-resolution-test taa-shader-test shader-corpus-test
-               srt-walker-fault-test upscaler-support-test shader-scan-test gcn-spirv-test)
+               srt-walker-fault-test upscaler-support-test shader-scan-test gcn-spirv-test
+               pipeline-gpl-test v2-stage-synth-test shader-scanner-test)
     ninja -C out/gpu "${gpu_tests[@]}" > out/gpu-tests-build.log 2>&1 ||
         { echo "GPU library tests did not build (out/gpu-tests-build.log)" >&2; exit 1; }
     for test in "${gpu_tests[@]}"; do

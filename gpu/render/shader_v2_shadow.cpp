@@ -165,8 +165,8 @@ void NoteRefusal(const std::string& key, u64 hash, const char* detail) {
 
 bool Enabled() {
     static const bool enabled = [] {
-        const char* value = bb_env("BB_SHADER_V2");
-        return value != nullptr && std::strcmp(value, "shadow") == 0;
+        const char* value = bb_shader_v2_mode();
+        return std::strcmp(value, "shadow") == 0;
     }();
     return enabled;
 }

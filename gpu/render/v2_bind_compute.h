@@ -17,6 +17,10 @@ namespace Gcn {
 struct ComputeProgram;
 }
 
+namespace Shader {
+struct Profile;
+}
+
 namespace Vulkan {
 
 class Instance;
@@ -30,7 +34,8 @@ namespace ShaderV2Compute {
 /// side by side).
 /// A refusal leaves the selection alone; refusals are counted once per program and state.
 void TryStage(PipelineSelection& selection, const Gcn::ComputeProgram& cs,
-              std::span<const u32> code, const Instance& instance, u64& compute_key);
+              std::span<const u32> code, const Instance& instance,
+              const Shader::Profile& profile, u64& compute_key);
 
 /// The dispatch counters and the per-program refusal reasons (the exit summary).
 void PrintSummary();

@@ -57,11 +57,16 @@ extern char** environ;
 #include "render/scheduler.h"
 #include "render/shader_capture.h"
 #include "render/shader_v2.h"
-#include "render/shader_v2_shadow.h"
+#include "render/v2_ready.h"
+#include "render/v2_vertex_pull.h"
+#include "render/v2_ready_cpu.h"
+#include "render/v2_float_modes.h"
 #include "render/vk_draw_prep.h"
 #include "shader/backend/spirv/emit_spirv.h"
 #include "shader/info.h"
 #include "shader/runtime_info.h"
+#include "shader/spirv_opt.h"
+#include "shader/v2/inject.h"
 #include "shader/v2/spirv/spirv.h"
 #include "upscale/motion_history.h"
 #include "vulkan/instance.h"
@@ -91,6 +96,15 @@ struct CompileTimer {
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     ~CompileTimer() {
         AddCompileTime(start);
+        if (CompileTrace()) {
+            static constexpr const char* kinds[] = {"shader", "graphics", "compute", "background"};
+            const u32 k = u32(kind);
+            std::printf("Compile time: %s %#llx %.2f ms\n", k < 4 ? kinds[k] : "other",
+                        (unsigned long long)hash,
+                        std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - start)
+                            .count());
+        }
         BbCompileLog::Record(kind, hash, start, stage, permutation);
         ++g_bb_compiles;
         g_bb_compiles_total.fetch_add(1, std::memory_order_relaxed);
@@ -108,6 +122,15 @@ u64 DrawTarget(const Gcn::Regs& regs) {
         }
     }
     return regs.depth_buffer.DepthValid() ? regs.depth_buffer.DepthAddress() : 0;
+}
+
+/// The pair gate's answer is written into the draw's admission slot for the draw pool's join
+/// (the step 3 oracle); with both flags off this is one cached-bool branch per draw and nothing
+/// else — the Ready path, the admission and the key shadow's fold-time record do not read it.
+bool PairOracleWanted() {
+    static const bool on =
+        false;
+    return on;
 }
 } // namespace
 
@@ -145,10 +168,25 @@ const GraphicsPipeline* PipelineCache::TryPreparedPipeline(const PreparedDraw& p
         }
     }
     const auto it = graphics_pipelines.find(prepared.key);
-    // A pipeline the driver rejected has no handle: no pipeline, the draw is skipped (332a775).
-    return it != graphics_pipelines.end() && it->second && it->second->Handle()
-               ? it->second.get()
-               : nullptr;
+    return it != graphics_pipelines.end() ? it->second.get() : nullptr;
+}
+
+const GraphicsPipeline* PipelineCache::FindGraphicsPipeline(const GraphicsPipelineKey& key,
+                                                            bool* busy) const {
+    if (busy != nullptr) {
+        *busy = false;
+    }
+    // try_to_lock, not shared_lock: the producer (the libGnm fold) must not wait for a compile
+    // that holds the map exclusively; a busy lock is a fallback for that draw.
+    const std::shared_lock lock{graphics_mutex, std::try_to_lock};
+    if (!lock.owns_lock()) {
+        if (busy != nullptr) {
+            *busy = true;
+        }
+        return nullptr;
+    }
+    const auto it = graphics_pipelines.find(key);
+    return it != graphics_pipelines.end() ? it->second.get() : nullptr;
 }
 
 void PipelineCache::NoteDrawTarget(const Gcn::Regs& regs) {
@@ -169,50 +207,252 @@ void PipelineCache::NoteDrawTarget(const Gcn::Regs& regs) {
 const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectParams params,
                                                            const PreparedDraw* prepared,
                                                            bool indirect) {
+    V2Ready::DrawPhases::Phase ph_select{V2Ready::Active(), V2Ready::PhA_Select};
+    const GraphicsPipeline* pipeline = GetGraphicsPipelineImpl(params, prepared, indirect);
+    ph_select.End();
+    V2Ready::DrawPhases::Phase ph_fallback{V2Ready::Active(), V2Ready::PhA_Fallback};
+    if (pipeline != nullptr && pipeline->UsesReady() && pipeline->NonReadyFallback() == nullptr) {
+        EnsureNonReadyFallback(pipeline, params, indirect);
+    }
+    return pipeline;
+}
+
+const GraphicsPipeline* PipelineCache::CatalogTwin(const GraphicsPipeline* plain) {
+    if (plain == nullptr || !plain->UsesReady() || plain->VertexPulled() ||
+        !plain->GetFetchShader().has_value()) {
+        // Already the catalog's form: a pulled pipeline, one without vertex attributes (the
+        // publication's own no-vertex-input rule), or a non-Ready draw.
+        return plain;
+    }
+    {
+        const std::lock_guard lock{catalog_twins_mutex};
+        if (const auto it = catalog_twins.find(plain); it != catalog_twins.end()) {
+            return it->second;
+        }
+    }
+    const GraphicsPipeline* twin = nullptr;
+    {
+        // The drawing selection already ran in this draw: a full selection inside the scope
+        // builds (or finds) the pulled variant of the same key. The memo's plain variant cannot
+        // answer it (the form check in TryRememberedSelection misses once), and no non-Ready
+        // fallback is needed: this pipeline is only published, never drawn. The nested selection
+        // rewrites `sel`; the gate states are what a following memo hit reads, so keep this
+        // draw's.
+        const auto gate_states = sel.v2_ready_gate_states;
+        {
+            V2VertexPull::CatalogScope scope;
+            // skip_memo: a remembered plain variant would answer at once (with its one-shot
+            // probe spent) and the translator would never be asked again, so the twin would be
+            // given up on after a transient admission refusal.
+            twin = GetGraphicsPipelineImpl({}, nullptr, false, true);
+        }
+        sel.v2_ready_gate_states = gate_states;
+    }
+    // The selection can refuse transiently: a pulled module published by this very selection
+    // is admitted by a later scan, so the first draws of a pipeline miss on purpose. Retry those
+    // instead of hiding the catalog entry for the session (skip_memo above makes every attempt a
+    // real selection, so the admission is asked again). A refusal that cannot change (the fetch's
+    // formats or SGPR use) is cached at once, and a transient one is given up after a budget so a
+    // permanently refused admission costs a bounded number of selections.
+    bool static_refusal = false;
+    if (twin == nullptr || !twin->UsesReady() || !twin->VertexPulled()) {
+        V2VertexPull::CatalogScope scope;
+        static_refusal = !V2VertexPull::CanPull(plain->GetStage(Shader::SwStage::Vertex),
+                                               *plain->GetFetchShader(),
+                                               plain->GetGraphicsKey().motion_vectors != 0);
+    }
+    const std::lock_guard lock{catalog_twins_mutex};
+    if (twin != nullptr && twin->UsesReady() && twin->VertexPulled()) {
+        catalog_twins.emplace(plain, twin);
+        catalog_twin_attempts.erase(plain);
+        return twin;
+    }
+    if (static_refusal) {
+        catalog_twins.emplace(plain, plain);
+        catalog_twin_attempts.erase(plain);
+        return plain;
+    }
+    if (++catalog_twin_attempts[plain] >= 64) {
+        catalog_twin_attempts.erase(plain);
+        return nullptr;
+    }
+    // No twin yet: publish nothing. A plain Ready pipeline with a fetch shader is not eligible
+    // for the catalog anyway, and an ineligible directory entry is permanent (NotePublishPipeline
+    // skips a static refusal on every later draw), so publishing it here would hide the twin
+    // built by a later retry for the rest of the session.
+    return nullptr;
+}
+
+void PipelineCache::EnsureNonReadyFallback(const GraphicsPipeline* pipeline,
+                                           const DrawIndirectParams& params, bool indirect) {
+    if (suppress_ready_ || pipeline == nullptr || !pipeline->UsesReady() ||
+        pipeline->NonReadyFallback() != nullptr) {
+        return;
+    }
+    const PreparedDraw* saved_used_prepared = used_prepared;
+    struct SuppressGuard {
+        bool& flag;
+        const PreparedDraw*& used;
+        const PreparedDraw* saved;
+        ~SuppressGuard() {
+            flag = false;
+            used = saved;
+        }
+    } guard{suppress_ready_, used_prepared, saved_used_prepared};
+    suppress_ready_ = true;
+    const GraphicsPipeline* fallback = GetGraphicsPipelineImpl(params, nullptr, indirect);
+    pipeline->SetNonReadyFallback(fallback);
+}
+
+const GraphicsPipeline* PipelineCache::GateReadySelection(const GraphicsPipeline* pipeline,
+                                                          const DrawIndirectParams& params,
+                                                          bool indirect) {
+    if (pipeline == nullptr) {
+        return pipeline;
+    }
+    // A draw that does not draw a Ready pipeline (the selection built a plain pair, or none):
+    // publish that answer too, so the record does not fall back to the admission's Ready guess.
+    // The fallback twin's own gating (EnsureNonReadyFallback) is not this draw's answer.
+    if (!pipeline->UsesReady()) {
+        if (!suppress_ready_ && PairOracleWanted()) {
+            PublishPairReady(false);
+        }
+        return pipeline;
+    }
+    std::string_view reason;
+    if (V2Ready::PipelineAllowed(*pipeline, &reason)) {
+        if (PairOracleWanted()) {
+            PublishPairReady(true);
+        }
+        return pipeline;
+    }
+    // The draw takes the non-Ready twin. The answer lands in this draw's admission slot, so the
+    // pool reads it next to the stages stage B draws (no last-variant memo).
+    if (PairOracleWanted()) {
+        PublishPairReady(false);
+    }
+    // BB_V2_READY_TRACE_UNADMITTED (diagnostic, default off): this cached pipeline would have
+    // drawn the current draw on the Ready path without the draw-time gate.
+    static const bool trace_refusal = bb_env_on("BB_V2_READY_TRACE_UNADMITTED");
+    if (trace_refusal) {
+        static std::atomic<u32> lines{0};
+        if (lines.fetch_add(1, std::memory_order_relaxed) < 20000) {
+            std::printf("V2 trace cached-ready-gate: reason=%.*s", int(reason.size()),
+                        reason.data());
+            for (const auto* stage : pipeline->GetStages()) {
+                if (stage == nullptr) {
+                    continue;
+                }
+                std::printf(" stage=%u pgm=%016llx state=%016llx res=%u", u32(stage->sw_stage),
+                            static_cast<unsigned long long>(stage->pgm_hash),
+                            static_cast<unsigned long long>(
+                                pipeline->ReadyStageState(u32(stage->sw_stage))),
+                            u32(pipeline->StageHasReadyResources(u32(stage->sw_stage))));
+            }
+            std::printf("\n");
+        }
+    }
+    // The draw this pipeline was compiled for admitted its resources; this one need not have.
+    // Its non-Ready twin draws the same state through the old path.
+    if (pipeline->NonReadyFallback() == nullptr) {
+        EnsureNonReadyFallback(pipeline, params, indirect);
+    }
+    if (const GraphicsPipeline* fallback = pipeline->NonReadyFallback()) {
+        return fallback;
+    }
+    return pipeline;
+}
+
+const GraphicsPipeline* PipelineCache::GetGraphicsPipelineImpl(const DrawIndirectParams params,
+                                                               const PreparedDraw* prepared,
+                                                               bool indirect, bool skip_memo) {
     BB_SECTION(APipeline);
-    PollShaderImport();
+    if (!suppress_ready_ && Shader::DrawSharpsEnabled()) {
+        Shader::CurrentDrawSharps().Reset();
+    }
+    if (!suppress_ready_) {
+        PollShaderImport();
+    }
     used_prepared = nullptr;
-    NoteDrawTarget(liverpool->regs);
-    if (prepared) {
+    sel.indirect = indirect;
+    if (!suppress_ready_) {
+        NoteDrawTarget(liverpool->regs);
+    }
+    const auto stage_mode = liverpool->regs.stage_enable.raw;
+    const bool ready_handles_stage_mode =
+        stage_mode == Gcn::ShaderStageEnable::VgtStages::Vs ||
+        (ShaderV2::ReadyGeomTessWanted() &&
+         (stage_mode == Gcn::ShaderStageEnable::VgtStages::LsHs ||
+          stage_mode == Gcn::ShaderStageEnable::VgtStages::EsGs));
+    if (!suppress_ready_ && prepared && (!V2Ready::Available() || !ready_handles_stage_mode)) {
         // The workers apply the same v2 pair gate to the modules they can see, so their key
-        // carries v2_stages when the pipeline it names was built that way.
+        // carries v2_stages when the pipeline it names was built that way. When BB_V2_READY is
+        // enabled on Vs draws we let TryRememberedSelection / full selection handle Ready
+        // publication and upgrades first, and reattach `used_prepared` below for non-Ready hits.
         if (const auto* pipeline = TryPreparedPipeline(*prepared)) {
+            const GraphicsPipeline* gated = GateReadySelection(pipeline, params, indirect);
+            if (gated != pipeline) {
+                return gated;
+            }
             used_prepared = prepared;
             return pipeline;
         }
     }
+    // BB_GAME_ASYNC: the caller holds the slot of this packet (ScopedDraw around this call), so
+    // the stages' flat user data comes from the thread that built the draw (a miss falls back to
+    // the live SRT walk). The prepared path above compares the live walk with the worker's copy.
     // The previous draw's selection while it holds (pipeline_select_fast.cpp); BB_PIPELINE_MEMO=2
-    // makes the full one too and compares. The verify path's forced old selection must not take
-    // a remembered v2 pipeline.
-    const bool remember =
-        select_regs && !indirect && !ShaderV2::OldSelectionForced();
+    // makes the full one too and compares. A catalog twin's retry skips the memo: a remembered
+    // variant of the other form would answer at once and the full selection would never ask the
+    // translator again.
+    const bool remember = select_regs && !indirect && !skip_memo;
     sel.draw_indirect_params = params;
     const GraphicsPipeline* fast = remember ? TryRememberedSelection() : nullptr;
-    if (fast && RegsState::Mode() != 2) {
+    // BB_PIPELINE_DRAW_MEMO=2: the memo's result is checked against the full selection below.
+    const bool check = RegsState::Mode() == 2 || DrawMemoMode() == 2;
+    if (fast && !check) {
+        if (!suppress_ready_ && prepared && !fast->UsesReady()) {
+            if (const auto* prep_pipe = TryPreparedPipeline(*prepared); prep_pipe == fast) {
+                used_prepared = prepared;
+            }
+        }
         return fast;
     }
     sel.draw_indirect_params = params;
     if (!RefreshGraphicsKey(sel)) {
         if (fast) {
             ++remembered_mismatches;
+            if (check && remembered_mismatches < 16) {
+                std::printf("Pipeline selection check: remembered %p, full selection failed\n",
+                            (const void*)fast);
+            }
         }
         return nullptr;
     }
     if (const auto found = graphics_pipelines.find(sel.graphics_key);
         found != graphics_pipelines.end()) {
-        // A pipeline the driver rejected has no handle: no pipeline, the draw is skipped. It
-        // stays in the map, so the same key is not compiled again (332a775).
-        if (!found->second || !found->second->Handle()) {
-            return nullptr;
-        }
         if (fast && fast != found->second.get() && remembered_mismatches++ < 16) {
             std::printf("Pipeline selection check: remembered %p, full selection %p\n",
                         (const void*)fast, (const void*)found->second.get());
         }
-        if (remember) {
+        if (!suppress_ready_ && !found->second->UsesReady() &&
+            sel.ready_refusal != ShaderV2::ReadyRefusal::Unknown) {
+            found->second->SetReadyRefusal(sel.ready_refusal, sel.ready_refusal_stage);
+        }
+        // A shared pipeline names the draw's stages, not the images/samplers the CP admitted
+        // for this draw: a cache hit must pass the same draw-time gate as a remembered one.
+        // Remember first: building the non-Ready twin recurses into the selection and rewrites
+        // the per-call selection state this memo entry is built from.
+        if (remember && !suppress_ready_) {
             RememberSelection(found->second.get());
         }
-        return found->second.get();
+        return GateReadySelection(found->second.get(), params, indirect);
+    }
+    if (fast && check && remembered_mismatches++ < 16) {
+        // The memo's state named a pipeline; the full selection names a key no pipeline was made
+        // for (the memo's key missed something that is in the pipeline key).
+        std::printf("Pipeline selection check: remembered %p, full selection has no pipeline for "
+                    "the key\n", (const void*)fast);
     }
     const bool skippable = AsyncSkippable(sel, indirect);
     if (const auto pending = pending_graphics.find(sel.graphics_key);
@@ -249,7 +489,15 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         pending_graphics.erase(sel.graphics_key);
         // An imported pipeline the driver rejected is compiled the usual way below.
         if (job->pipeline || !job->saved) {
-            return FinishPipeline(sel.graphics_key, *job);
+            if (!suppress_ready_ && job->pipeline && !job->pipeline->UsesReady() &&
+                sel.ready_refusal != ShaderV2::ReadyRefusal::Unknown) {
+                job->pipeline->SetReadyRefusal(sel.ready_refusal, sel.ready_refusal_stage);
+            }
+            const GraphicsPipeline* finished = FinishPipeline(sel.graphics_key, *job);
+            if (finished && remember && !suppress_ready_) {
+                RememberSelection(finished);
+            }
+            return GateReadySelection(finished, params, indirect);
         }
     }
     if (skippable) {
@@ -259,24 +507,59 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
     const auto pipeline_hash = std::hash<GraphicsPipelineKey>{}(sel.graphics_key);
     LOG_INFO(Render_Vulkan, "Compiling graphics pipeline {:#x}", pipeline_hash);
     if (CompileTrace()) std::printf("Compile: graphics pipeline %#llx\n", (unsigned long long)pipeline_hash);
+    if (bb_env_on("BB_CACHE_TRACE") != 0) {
+        std::printf("Cache trace: graphics key %#llx stages %#llx %#llx %#llx %#llx %#llx motion "
+                    "%u mrt %#x\n",
+                    (unsigned long long)pipeline_hash,
+                    (unsigned long long)sel.graphics_key.stage_hashes[0],
+                    (unsigned long long)sel.graphics_key.stage_hashes[1],
+                    (unsigned long long)sel.graphics_key.stage_hashes[2],
+                    (unsigned long long)sel.graphics_key.stage_hashes[3],
+                    (unsigned long long)sel.graphics_key.stage_hashes[4],
+                    sel.graphics_key.motion_vectors, sel.graphics_key.mrt_mask);
+    }
     CompileTimer timer{BbCompileLog::Kind::Graphics, pipeline_hash};
     GraphicsPipeline::SerializationSupport sdata{};
     // The old permutations behind the v2 stages: the preload restores their Program::info.
     sdata.v2_backing = sel.v2_backing;
-    auto& slot = graphics_pipelines[sel.graphics_key];
-    slot = std::make_unique<GraphicsPipeline>(instance, scheduler, desc_heap, profile,
-                                              sel.graphics_key, *pipeline_cache, sel.infos,
-                                              sel.runtime_infos, sel.fetch_shader, sel.modules,
-                                              sdata, false, sel.v2_descriptors);
-    // Only a pipeline the driver made goes into the persistent cache: preloading a rejected key
-    // would reject it again and discard the whole shader cache (332a775, e8e14a3).
-    if (slot && slot->Handle()) {
+    // Deferred: saved once the driver has finished (the serialization data comes from it).
+    const auto* deferred = Deferral();
+    auto compiled = std::make_unique<GraphicsPipeline>(
+        instance, scheduler, desc_heap, profile, sel.graphics_key, *pipeline_cache, sel.infos,
+        sel.runtime_infos, sel.fetch_shader, sel.modules, sdata, false, deferred,
+        [key = sel.graphics_key, pipeline_hash,
+         backing = sel.v2_backing](const GraphicsPipeline::SerializationSupport& data) {
+            if ((key.v2_stages & Shader::AbiV2::ReadyStageBit) != 0) {
+                return;
+            }
+            auto copy = data;
+            copy.v2_backing = backing;
+            PipelineStore::SaveGraphics(key, pipeline_hash, copy);
+        },
+        sel.v2_descriptors, sel.v2_motion, sel.v2_mod_push, sel.v2_mod_params, sel.v2_upscale,
+        sel.v2_table_draw_id, sel.v2_elided_tcs_factors, sel.v2_ready_stage_states,
+        sel.v2_ready_has_images, sel.v2_ready_root_masks, sel.v2_ready_root_bytes,
+        sel.v2_ready_force_degamma, sel.ready_refusal, sel.ready_refusal_stage,
+        sel.ready_refusal_detail, sel.v2_ready_scene_mip_bias, sel.v2_ready_cpu_root_masks,
+        sel.v2_ready_const_only_root_masks, sel.v2_ready_nested_srts, gpl_manager.get(),
+        sel.v2_ready_module_stage_states);
+    if (!compiled->Deferred() && (sel.graphics_key.v2_stages & Shader::AbiV2::ReadyStageBit) == 0) {
         PipelineStore::SaveGraphics(sel.graphics_key, pipeline_hash, sdata);
-    } else {
-        return nullptr; // kept in the map, so the draw is skipped at once from now on
+    }
+    // Heap-owned: the gate below may build the non-Ready twin, which inserts into this map. The
+    // map's lock is released before the gate runs (it recurses into GetGraphicsPipeline).
+    const GraphicsPipeline* made = nullptr;
+    {
+        std::unique_lock lk{graphics_mutex};
+        auto& slot = graphics_pipelines[sel.graphics_key];
+        slot = std::move(compiled);
+        made = slot.get();
+    }
+    if (remember && !suppress_ready_) {
+        RememberSelection(made);
     }
     sel.fetch_shader.reset();
-    return slot.get();
+    return GateReadySelection(made, params, indirect);
 }
 
 void PipelineCache::QueuePreloaded(std::vector<PreloadJob>& jobs) {
@@ -334,13 +617,37 @@ const GraphicsPipeline* PipelineCache::CompileInBackground(const PipelineSelecti
                       runtime_infos = selection.runtime_infos, fetch = selection.fetch_shader,
                       modules = selection.modules,
                       v2_descriptors = selection.v2_descriptors,
-                      v2_backing = selection.v2_backing]() mutable {
+                      v2_motion = selection.v2_motion,
+                      v2_upscale = selection.v2_upscale,
+                      v2_backing = selection.v2_backing,
+                      mod_push = selection.v2_mod_push,
+                      mod_params = selection.v2_mod_params,
+                      table_draw_id = selection.v2_table_draw_id,
+                      ready_stage_states = selection.v2_ready_stage_states,
+                      ready_has_images = selection.v2_ready_has_images,
+                      ready_scene_mip_bias = selection.v2_ready_scene_mip_bias,
+                      ready_root_masks = selection.v2_ready_root_masks,
+                      ready_cpu_root_masks = selection.v2_ready_cpu_root_masks,
+                      ready_const_only_root_masks = selection.v2_ready_const_only_root_masks,
+                      ready_root_bytes = selection.v2_ready_root_bytes,
+                      ready_nested_srts = selection.v2_ready_nested_srts,
+                      ready_module_stage_states = selection.v2_ready_module_stage_states,
+                      ready_force_degamma = selection.v2_ready_force_degamma,
+                      ready_refusal = selection.ready_refusal,
+                      ready_refusal_stage = selection.ready_refusal_stage,
+                      ready_refusal_detail = selection.ready_refusal_detail,
+                      elided_tcs_factors = selection.v2_elided_tcs_factors]() mutable {
         const auto start = std::chrono::steady_clock::now();
         GraphicsPipeline::SerializationSupport sdata{};
         sdata.v2_backing = v2_backing;
         auto pipeline = std::make_unique<GraphicsPipeline>(
             instance, scheduler, desc_heap, profile, key, *pipeline_cache, infos, runtime_infos,
-            fetch, modules, sdata, false, v2_descriptors);
+            fetch, modules, sdata, false, nullptr, nullptr, v2_descriptors, v2_motion, mod_push,
+            mod_params, v2_upscale, table_draw_id, elided_tcs_factors, ready_stage_states,
+            ready_has_images, ready_root_masks, ready_root_bytes, ready_force_degamma,
+            ready_refusal, ready_refusal_stage, ready_refusal_detail, ready_scene_mip_bias,
+            ready_cpu_root_masks, ready_const_only_root_masks, std::move(ready_nested_srts),
+            gpl_manager.get(), ready_module_stage_states);
         BbCompileLog::Record(BbCompileLog::Kind::Background, std::hash<GraphicsPipelineKey>{}(key),
                              start);
         std::scoped_lock lk{job->mutex};
@@ -355,22 +662,17 @@ const GraphicsPipeline* PipelineCache::CompileInBackground(const PipelineSelecti
 
 const GraphicsPipeline* PipelineCache::FinishPipeline(const GraphicsPipelineKey& key,
                                                       PendingPipeline& job) {
-    if (!job.saved && job.pipeline && job.pipeline->Handle()) {
+    if (!job.saved && (key.v2_stages & Shader::AbiV2::ReadyStageBit) == 0) {
         PipelineStore::SaveGraphics(key, std::hash<GraphicsPipelineKey>{}(key), job.sdata);
     }
-    auto& slot = graphics_pipelines[key];
-    if (!job.pipeline && slot) {
-        // The job produced nothing: the pipeline the game made meanwhile stays.
-        return slot->Handle() ? slot.get() : nullptr;
+    const GraphicsPipeline* made = nullptr;
+    {
+        std::unique_lock lk{graphics_mutex};
+        auto& slot = graphics_pipelines[key];
+        slot = std::move(job.pipeline);
+        made = slot.get();
     }
-    if (slot && slot.get() != job.pipeline.get()) {
-        // Replaced: remembered selections may name the old pipeline.
-        ForgetRemembered();
-    }
-    slot = std::move(job.pipeline);
-    // 332a775: a driver-rejected pipeline has no handle; the cache returns none and the draw is
-    // skipped. The empty slot stays, so the key is not compiled again.
-    return slot && slot->Handle() ? slot.get() : nullptr;
+    return made;
 }
 
 bool PipelineCache::AsyncSkippable(const PipelineSelection& selection, bool indirect) {
@@ -380,7 +682,10 @@ bool PipelineCache::AsyncSkippable(const PipelineSelection& selection, bool indi
     // depend on the draw's vertex buffers (VK_EXT_vertex_input_dynamic_state). A size rule (the
     // scene's, the output's) missed most passes: many set a 16384 scissor.
     static const bool enabled = !bb_env_off("BB_ASYNC_PIPELINES");
-    if (!enabled || !instance.IsVertexInputDynamicState() || !selection.regs) {
+    static const bool sync_depth_only = !bb_env_off("BB_SYNC_DEPTH_ONLY_PIPELINES");
+    if (suppress_ready_ || !enabled || !instance.IsVertexInputDynamicState() || !selection.regs ||
+        (selection.graphics_key.v2_stages & Shader::AbiV2::ReadyStageBit) != 0 ||
+        (sync_depth_only && selection.graphics_key.mrt_mask == 0)) {
         return false;
     }
     const u32 frame = BbStats::frame_number.load(std::memory_order_relaxed);
@@ -420,6 +725,9 @@ bool PipelineCache::AsyncSkippable(const PipelineSelection& selection, bool indi
 }
 
 const ComputePipeline* PipelineCache::GetComputePipeline() {
+    if (Shader::DrawSharpsEnabled()) {
+        Shader::CurrentDrawSharps().Reset();
+    }
     if (!RefreshComputeKey()) {
         return nullptr;
     }
@@ -433,7 +741,7 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
         const auto* v2_descriptors = sel.v2_descriptors[u32(Shader::SwStage::Compute)];
         it.value() = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
                                                        *pipeline_cache, compute_key, *sel.infos[0],
-                                                       sel.modules[0], sdata, false,
+                                                       sel.modules[0], sdata, false, Deferral(),
                                                        v2_descriptors);
         // v2 modules live in memory only (like the draw ones): a stored pipeline would be rebuilt
         // from the driver cache with the backend's layout and no v2 module.
@@ -444,361 +752,26 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
     return it->second.get();
 }
 
-void PipelineCache::CompileV2Module(const Shader::Info& info, std::span<const u32> code,
-                                    u64 stage_state,
-                                    const GcnV2::Spirv::VertexStageInfo* vertex,
-                                    const GcnV2::Spirv::FragmentStageInfo* fragment) {
-    if (!ShaderV2::Enabled() || code.empty()) {
-        return;
-    }
-    // Only the plain vertex and fragment stages of a Vs draw: the same hardware stages serve as
-    // the copy shader or a tessellation evaluation program in the other configurations.
-    if (info.sw_stage != Shader::SwStage::Vertex &&
-        info.sw_stage != Shader::SwStage::Fragment) {
-        return;
-    }
-    if (info.sw_stage == Shader::SwStage::Vertex && vertex == nullptr) {
-        return; // no draw state: a vertex module without the fetch/prologue would not be one
-    }
-    if (info.sw_stage == Shader::SwStage::Fragment && fragment == nullptr) {
-        return; // no SPI state: the entry VGPRs and VINTRP locations would be guesses
-    }
-    // The key names the module on disk too: the stage hash (program, stage, draw state) plus
-    // the v2 module version (PipelineStore::ShaderV2ModuleKey).
-    const u64 key = PipelineStore::ShaderV2ModuleKey(
-        ShaderV2::StageHash(info.pgm_hash, u32(info.sw_stage), stage_state));
-    if (!v2_checked.insert(key).second) {
-        return;
-    }
-    auto generated = ShaderV2::Generate(info, code, ShaderV2::UserDataBinding(u32(info.sw_stage)),
-                                        vertex, fragment, profile.needs_buffer_offsets);
-    if (!generated.ok) {
-        // The same reason per draw, for the pair summary: the module is compiled once per key.
-        ShaderV2::NoteModuleRefusal(key, generated.reason);
-        // Why the allowlist run took no program: one line per (program, stage, draw state),
-        // bounded.
-        static std::mutex reason_mutex;
-        static std::unordered_set<u64> logged;
-        std::scoped_lock lock{reason_mutex};
-        if (logged.size() < 64 && logged.insert(key).second) {
-            std::printf("V2 off: program %016llx stage %u: %s\n",
-                        static_cast<unsigned long long>(info.pgm_hash),
-                        static_cast<unsigned>(info.hw_stage), generated.reason.c_str());
-        }
-        return; // ShaderV2 counted the refusal
-    }
-    // BB_SHADER_V2_SPIRV_DUMP=<dir>: every generated module as a .spv file for spirv-dis.
-    static const char* spirv_dump_dir = bb_env("BB_SHADER_V2_SPIRV_DUMP");
-    if (spirv_dump_dir != nullptr && !generated.spirv.empty()) {
-        const std::string path = fmt::format("{}/v2_{:016x}_{}.spv", spirv_dump_dir,
-                                             u64(info.pgm_hash), u32(info.sw_stage));
-        if (FILE* file = std::fopen(path.c_str(), "wb")) {
-            std::fwrite(generated.spirv.data(), sizeof(u32), generated.spirv.size(), file);
-            std::fclose(file);
-        }
-    }
-    const vk::Device device = instance.GetDevice();
-    const vk::ShaderModule module = CompileSPV(generated.spirv, device);
-    SetObjectName(device, module,
-                  fmt::format("{}_v2", GetShaderName(info.hw_stage, info.pgm_hash)));
-    // Kept for the next start; a write failure leaves the translator to run again, not the game.
-    PipelineStore::SaveShaderV2Module(info, u32(info.sw_stage), stage_state,
-                                      std::move(generated.spirv), generated.descriptors,
-                                      generated.interp);
-    std::unique_lock lk{v2_mutex};
-    v2_modules.emplace(key, V2ProgramModule{module, std::move(generated.descriptors),
-                                            generated.interp});
-}
-
-const V2ProgramModule* PipelineCache::FindV2ModuleByKey(u64 key) const {
-    std::shared_lock lk{v2_mutex};
-    const auto it = v2_modules.find(key);
-    return it != v2_modules.end() ? &it->second : nullptr;
-}
-
-void PipelineCache::TryV2Stages(PipelineSelection& selection) {
-    auto& key = selection.graphics_key;
-    key.v2_stages = 0;
-    selection.v2_descriptors.fill(nullptr);
-    selection.v2_backing = {};
-    if (!ShaderV2::Enabled() || ShaderV2::OldSelectionForced() || !selection.regs) {
-        return;
-    }
-    // Draw-preparation workers run the same gate so a prepared pipeline key names the v2
-    // stages; they never translate a module (the GPU thread owns v2_modules' inserts and the
-    // statistics), so they only see the modules already in the cache.
-    const bool worker = selection.worker != nullptr;
-    // What the stage's selection hash was before the v2 modules replaced it: the preload needs
-    // the old Program::info behind each v2 stage.
-    const auto old_hashes = key.stage_hashes;
-    const auto& regs = *selection.regs;
-    const auto* vs = selection.infos[u32(Shader::SwStage::Vertex)];
-    const auto* fs = selection.infos[u32(Shader::SwStage::Fragment)];
-    if (regs.stage_enable.raw != Gcn::ShaderStageEnable::VgtStages::Vs) {
-        // The v2 modules implement the plain vertex and fragment stages only: in the other
-        // configurations the vertex program runs as an export/local shader next to its geometry,
-        // hull or tessellation stages. Counted per pair and mode so the class is not silently
-        // left out of the deny reasons.
-        if (!worker) {
-            const std::string reason =
-                fmt::format("stage_mode_{:02x}", u32(regs.stage_enable.raw));
-            ShaderV2::NotePairDraw(vs != nullptr ? vs->pgm_hash : 0,
-                                   fs != nullptr ? fs->pgm_hash : 0, reason);
-        }
-        return;
-    }
-    if (vs == nullptr) {
-        const std::string reason = fs == nullptr ? "missing_stage_both" : "missing_stage_vs";
-        if (!worker) {
-            ShaderV2::NotePair(false, reason);
-            ShaderV2::NotePairDraw(0, fs != nullptr ? fs->pgm_hash : 0, reason);
-        }
-        return;
-    }
-    // The vertex module depends on the fetch shader and the old prologue/epilogue registers:
-    // build that state first. Without it there is no equivalent module, so the VS stays old and
-    // the refusal is counted (the fragment stage can still go through v2 alone).
-    std::string vs_reason;
-    GcnV2::Spirv::VertexStageInfo vs_state{};
-    u64 vs_state_hash = 0;
-    const bool vs_state_ok = ShaderV2::BuildVertexStageInfo(
-        *vs, selection.runtime_infos[u32(Shader::SwStage::Vertex)], profile,
-        regs.vs_output_control, vs_state, vs_reason);
-    if (!vs_state_ok) {
-        // A copy: the pair detail below names the reason for a not_generated draw.
-        if (!worker) {
-            ShaderV2::NoteRefusal(vs_reason);
-        }
-    } else {
-        // The v2 module adds PushData::buf_offsets only when the device needs them; the key
-        // must not hand a module built without them to a device that does.
-        vs_state_hash = ShaderV2::VertexStageHash(vs_state) ^
-                        (profile.needs_buffer_offsets ? (1ull << 63) : 0);
-    }
-    if (fs == nullptr) {
-        // A draw with no fragment program: the old pipeline has no fragment stage either, and a
-        // v2 vertex module alone can drive the same depth-only pass. The absent stage is the old
-        // one (nothing is bound), so only the vertex module's own state is paired.
-        const auto refuse_vertex = [&](std::string reason) {
-            if (worker) {
-                return;
-            }
-            ShaderV2::NotePair(false, reason);
-            ShaderV2::NotePairDraw(vs->pgm_hash, 0, std::move(reason));
-        };
-        // The draw must actually write fragment depth: `UpdateDepthStencilState` enables the
-        // write only when the depth test is on and the pass does not clear the target. A
-        // stencil-only or clearing draw would leave both verify scratch targets at the clear
-        // value, so binding the vertex module would be unproven; it stays on the old path.
-        if (key.z_format == Gcn::DepthBuffer::ZFormat::Invalid ||
-            !regs.depth_control.depth_enable || !regs.depth_control.depth_write_enable ||
-            regs.depth_render_control.depth_clear_enable) {
-            refuse_vertex("missing_ps_no_depth_write");
-            return;
-        }
-        if (!vs_state_ok) {
-            refuse_vertex("missing_ps_vs_state: " + vs_reason);
-            return;
-        }
-        if (!worker) {
-            CompileV2Module(*vs, Gcn::GetParams(regs.vs_program).code, vs_state_hash, &vs_state,
-                            nullptr);
-        }
-        const u64 vs_key = PipelineStore::ShaderV2ModuleKey(
-            ShaderV2::StageHash(vs->pgm_hash, u32(vs->sw_stage), vs_state_hash));
-        const auto* vs_module =
-            ShaderV2::Allowed(vs->pgm_hash) ? FindV2ModuleByKey(vs_key) : nullptr;
-        if (vs_module == nullptr) {
-            refuse_vertex("missing_ps_not_generated:vs " + ShaderV2::ModuleRefusal(vs_key));
-            return;
-        }
-        // A draw with no fragment program whose clip distances are emulated gets the old path's
-        // generated discard fragment shader; the v2 vertex module alone has no equivalent.
-        if (selection.runtime_infos[u32(Shader::SwStage::Fragment)].hw.fs.clip_distance_emulation) {
-            refuse_vertex("missing_ps_clip");
-            return;
-        }
-        std::string reason;
-        if (!ShaderV2::PairCompatibleVertex(
-                *vs, selection.runtime_infos[u32(Shader::SwStage::Vertex)], reason)) {
-            refuse_vertex(std::move(reason));
-            return;
-        }
-        selection.modules[u32(Shader::SwStage::Vertex)] = vs_module->module;
-        key.stage_hashes[u32(Shader::SwStage::Vertex)] = vs_key;
-        selection.v2_backing[u32(Shader::SwStage::Vertex)] =
-            old_hashes[u32(Shader::SwStage::Vertex)];
-        key.v2_stages = 1u << u32(Shader::SwStage::Vertex);
-        selection.v2_descriptors[u32(Shader::SwStage::Vertex)] = &vs_module->descriptors;
-        if (worker) {
-            return;
-        }
-        ShaderV2::NotePair(true, {});
-        // One line per program: how many depth-only draws now use a v2 vertex module is the
-        // change this slice is measured by.
-        static std::mutex depth_mutex;
-        static std::unordered_set<u64> depth_logged;
-        std::scoped_lock depth_lock{depth_mutex};
-        if (depth_logged.size() < 32 && depth_logged.insert(vs->pgm_hash).second) {
-            std::printf("V2 on: depth-only pair vs %016llx (no ps) bound to the v2 vertex module "
-                        "(z %u stencil %u mrt %x samples %u depth %u write %u stencil_test %u)\n",
-                        static_cast<unsigned long long>(vs->pgm_hash), u32(key.z_format),
-                        u32(key.stencil_format), key.mrt_mask, u32(key.num_samples),
-                        u32(regs.depth_control.depth_enable),
-                        u32(regs.depth_control.depth_write_enable),
-                        u32(regs.depth_control.stencil_enable));
-        }
-        return;
-    }
-    // The refused draw is counted per program pair, and the pair summary names the module
-    // refusal behind a missing module: which pair carries plan_buffer/plan_table is the unit
-    // the next slice is chosen from.
-    const auto refuse = [&](std::string reason) {
-        if (worker) {
-            return;
-        }
-        ShaderV2::NotePair(false, reason);
-        ShaderV2::NotePairDraw(vs->pgm_hash, fs->pgm_hash, std::move(reason));
-    };
-    if (!worker) {
-        CompileV2Module(*vs, Gcn::GetParams(regs.vs_program).code, vs_state_hash,
-                        vs_state_ok ? &vs_state : nullptr, nullptr);
-    }
-    // The fragment module depends on the draw's SPI_PS_INPUT_ADDR/ENA and SPI_PS_INPUT_CNTL
-    // state: the old prologue's entry VGPRs and the inputs' locations are module content.
-    std::string fs_reason;
-    GcnV2::Spirv::FragmentStageInfo fs_state{};
-    u64 fs_state_hash = 0;
-    const bool fs_state_ok = ShaderV2::BuildFragmentStageInfo(
-        *fs, selection.runtime_infos[u32(Shader::SwStage::Fragment)], profile, fs_state,
-        fs_reason);
-    if (!fs_state_ok) {
-        if (!worker) {
-            ShaderV2::NoteRefusal(fs_reason);
-        }
-    } else {
-        fs_state_hash = ShaderV2::FragmentStageHash(fs_state) ^
-                        (profile.needs_buffer_offsets ? (1ull << 63) : 0);
-    }
-    if (!worker) {
-        CompileV2Module(*fs, Gcn::GetParams(regs.ps_program).code, fs_state_hash, nullptr,
-                        fs_state_ok ? &fs_state : nullptr);
-    }
-    const u64 vs_key = PipelineStore::ShaderV2ModuleKey(
-        ShaderV2::StageHash(vs->pgm_hash, u32(vs->sw_stage), vs_state_hash));
-    const u64 fs_key = PipelineStore::ShaderV2ModuleKey(
-        ShaderV2::StageHash(fs->pgm_hash, u32(fs->sw_stage), fs_state_hash));
-    // A cached module does not override the allowlist: a run with a limited list must not bind
-    // what an earlier ALLOW=all run left on disk.
-    const auto* vs_module = vs_state_ok && ShaderV2::Allowed(vs->pgm_hash)
-                                ? FindV2ModuleByKey(vs_key)
-                                : nullptr;
-    const auto* fs_module = ShaderV2::Allowed(fs->pgm_hash) ? FindV2ModuleByKey(fs_key) : nullptr;
-    if (vs_module == nullptr && fs_module == nullptr) {
-        if (worker) {
-            return;
-        }
-        ShaderV2::NotePair(false, "not_generated");
-        const std::string vs_why = vs_state_ok ? ShaderV2::ModuleRefusal(vs_key) : vs_reason;
-        const std::string fs_why = ShaderV2::ModuleRefusal(fs_key);
-        std::string detail = "not_generated";
-        if (!vs_why.empty()) {
-            detail += ":vs " + vs_why;
-        }
-        if (!fs_why.empty()) {
-            detail += ":ps " + fs_why;
-        }
-        ShaderV2::NotePairDraw(vs->pgm_hash, fs->pgm_hash, std::move(detail));
-        return;
-    }
-    // Mixed pairs: the stage the translator refuses keeps the old module (its vertex fetch,
-    // interpolation state and epilogues are exactly what v2 does not emit yet). The other
-    // stage's v2 module is bound alone; the interfaces must still agree (PairCompatible).
-    if (vs_module == nullptr && selection.modules[u32(Shader::SwStage::Vertex)] == nullptr) {
-        refuse("missing_vertex_module");
-        return;
-    }
-    if (fs_module == nullptr && selection.modules[u32(Shader::SwStage::Fragment)] == nullptr) {
-        refuse("missing_fragment_module");
-        return;
-    }
-    std::string reason;
-    u32 stages = 0;
-    if (vs_module != nullptr) {
-        stages |= 1u << u32(Shader::SwStage::Vertex);
-    }
-    if (fs_module != nullptr) {
-        stages |= 1u << u32(Shader::SwStage::Fragment);
-    }
-    if (!ShaderV2::PairCompatible(*vs, selection.runtime_infos[u32(Shader::SwStage::Vertex)], *fs,
-                                  selection.runtime_infos[u32(Shader::SwStage::Fragment)],
-                                  selection.graphics_key.color_buffers, profile, stages,
-                                  fs_module != nullptr ? fs_module->interp
-                                                       : ShaderV2::FragmentInterface{},
-                                  reason)) {
-        refuse(std::move(reason));
-        return;
-    }
-    if (vs_module != nullptr) {
-        selection.modules[u32(Shader::SwStage::Vertex)] = vs_module->module;
-        key.stage_hashes[u32(Shader::SwStage::Vertex)] = vs_key;
-        selection.v2_backing[u32(Shader::SwStage::Vertex)] =
-            old_hashes[u32(Shader::SwStage::Vertex)];
-        stages |= 1u << u32(Shader::SwStage::Vertex);
-    }
-    if (fs_module != nullptr) {
-        selection.modules[u32(Shader::SwStage::Fragment)] = fs_module->module;
-        key.stage_hashes[u32(Shader::SwStage::Fragment)] = fs_key;
-        selection.v2_backing[u32(Shader::SwStage::Fragment)] =
-            old_hashes[u32(Shader::SwStage::Fragment)];
-        stages |= 1u << u32(Shader::SwStage::Fragment);
-    }
-    key.v2_stages = stages;
-    selection.v2_descriptors[u32(Shader::SwStage::Vertex)] = vs_module != nullptr
-                                                                 ? &vs_module->descriptors
-                                                                 : nullptr;
-    selection.v2_descriptors[u32(Shader::SwStage::Fragment)] = fs_module != nullptr
-                                                                   ? &fs_module->descriptors
-                                                                   : nullptr;
-    if (worker) {
-        return; // the key is all that is prepared; the GPU thread counts and logs
-    }
-    ShaderV2::NotePair(true, {});
-    // Which pair first drew on v2: the allowlist for a limited run comes from these lines.
-    static std::mutex log_mutex;
-    static std::unordered_set<u64> logged;
-    static std::atomic<u32> log_count{0};
-    const u64 pair = HashCombine(vs->pgm_hash, fs->pgm_hash);
-    std::scoped_lock lock{log_mutex};
-    if (logged.insert(pair).second && log_count.fetch_add(1) < 32) {
-        std::printf("V2 on: pair vs %016llx%s ps %016llx%s bound (descriptors vs %zu ps %zu)\n",
-                    static_cast<unsigned long long>(vs->pgm_hash),
-                    vs_module != nullptr ? " v2" : " old",
-                    static_cast<unsigned long long>(fs->pgm_hash),
-                    fs_module != nullptr ? " v2" : " old", vs_module != nullptr
-                                                               ? vs_module->descriptors.size()
-                                                               : 0,
-                    fs_module != nullptr ? fs_module->descriptors.size() : 0);
-    }
-}
-
 vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::RuntimeInfo& runtime_info,
                                               std::span<const u32> code, size_t perm_idx,
                                               Shader::Backend::Bindings& binding) {
     LOG_INFO(Render_Vulkan, "Compiling {} shader {:#x} {}", info.hw_stage, info.pgm_hash,
              perm_idx != 0 ? "(permutation)" : "");
-    if (CompileTrace()) std::printf("Compile: shader %#llx stage %u permutation %zu%s\n", (unsigned long long)info.pgm_hash, u32(info.hw_stage), perm_idx, runtime_info.hw_stage == Shader::HwStage::Vertex && runtime_info.hw.vs.motion_vectors ? " (motion)" : "");
+    if (CompileTrace()) {
+        std::printf("Compile: shader %#llx stage %u permutation %zu%s\n",
+                    (unsigned long long)info.pgm_hash, u32(info.hw_stage), perm_idx,
+                    runtime_info.hw_stage == Shader::HwStage::Vertex &&
+                            runtime_info.hw.vs.motion_vectors
+                        ? " (motion)"
+                        : "");
+    }
     DumpShader(code, info.pgm_hash, info.hw_stage, perm_idx, "bin");
-    PrioritizeShaderImport(info.pgm_hash);
     CompileTimer timer{BbCompileLog::Kind::Shader, info.pgm_hash, u8(info.hw_stage), u16(perm_idx)};
 
-    // BB_SHADER_CAPTURE: the inputs as they were, for the record.
     const bool capture = BbShaderCapture::Enabled();
     std::optional<Shader::Info> in_info;
     const auto in_runtime_info = runtime_info;
     const auto in_binding = binding;
-    // The inputs are kept in the pipeline cache too: a later build translates them again at
-    // start instead of compiling while the game runs (shader_rebuild.h).
     const bool keep_input = EmulatorSettings.IsPipelineCacheEnabled();
     if (capture || keep_input) {
         in_info.emplace(info);
@@ -820,10 +793,8 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
 
     const vk::ShaderModule module = CompileSPV(spv, instance.GetDevice());
     PipelineStore::SaveShaderBinary(std::move(spv), info.pgm_hash, perm_idx);
-    SetObjectName(instance.GetDevice(), module, GetShaderName(info.hw_stage, info.pgm_hash, perm_idx));
-    // BB_SHADER_V2=shadow: translate the same program with v2 and validate the module; the
-    // result is never bound. Off by default, so nothing is paid on the normal path.
-    ShaderV2Shadow::Try(info, runtime_info, code);
+    SetObjectName(instance.GetDevice(), module,
+                  GetShaderName(info.hw_stage, info.pgm_hash, perm_idx));
     return module;
 }
 

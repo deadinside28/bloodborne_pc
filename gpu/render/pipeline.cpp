@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <utility>
 
 #include <boost/container/small_vector.hpp>
@@ -9,17 +10,23 @@
 
 #include "common/assert.h"
 #include "common/serdes.h"
+#include "games/game_profile.h"
+#include "render/bindless.h"
 #include "render/gcn_to_vk.h"
+#include "render/multi_draw.h"
 #include "render/pipeline.h"
 #include "render/scheduler.h"
-#include "shader/backend/spirv/emit_spirv_discard_frag.h"
-#include "shader/backend/spirv/emit_spirv_quad_rect.h"
-#include "shader/abi_v2/spec_constants.h"
+#include "render/shader_stats.h"
+#include "shader/abi_v2/bindings.h"
 #include "shader/abi_v2/spec_constants.h"
 #include "shader/info.h"
 #include "shader/resource.h"
 #include "render/pipeline_cache.h"
 #include "render/driver_pcache.h"
+#include "render/shader_v2.h"
+#include "render/v2_table.h"
+#include "render/v2_ready.h"
+#include "render/v2_vsharp_bind.h"
 #include "vulkan/instance.h"
 #include "vulkan/shader_module.h"
 
@@ -27,34 +34,23 @@ namespace Vulkan {
 
 namespace {
 
-using Shader::Backend::SPIRV::AuxShaderType;
-
 /// Vulkan stage bits by software stage.
-constexpr std::array SwStageBits = {
-    vk::ShaderStageFlagBits::eFragment,
-    vk::ShaderStageFlagBits::eTessellationControl,
-    vk::ShaderStageFlagBits::eTessellationEvaluation,
-    vk::ShaderStageFlagBits::eVertex,
-    vk::ShaderStageFlagBits::eGeometry,
-    vk::ShaderStageFlagBits::eCompute,
-};
-
-/// Wave64 where the host can (GCN's lane masks are 64 bits).
-const vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo Wave64{
-    .requiredSubgroupSize = 64,
-};
-
-/// A cached pipeline the driver rejects is a damaged cache entry: the cache is rebuilt
-/// (PipelineCache::WarmUp) instead of stopping the game at every start.
-template <typename Result>
-vk::UniquePipeline CheckPipeline(Result result, bool preloading, const char* kind) {
-    if (preloading && result.result != vk::Result::eSuccess) {
-        throw Serialization::CorruptData{fmt::format("cached {} pipeline rejected by the driver: {}",
-                                                     kind, vk::to_string(result.result))};
+vk::ShaderStageFlagBits StageBit(Shader::SwStage stage) {
+    switch (stage) {
+    case Shader::SwStage::Fragment:
+        return vk::ShaderStageFlagBits::eFragment;
+    case Shader::SwStage::TessellationControl:
+        return vk::ShaderStageFlagBits::eTessellationControl;
+    case Shader::SwStage::TessellationEval:
+        return vk::ShaderStageFlagBits::eTessellationEvaluation;
+    case Shader::SwStage::Vertex:
+        return vk::ShaderStageFlagBits::eVertex;
+    case Shader::SwStage::Geometry:
+        return vk::ShaderStageFlagBits::eGeometry;
+    case Shader::SwStage::Compute:
+        return vk::ShaderStageFlagBits::eCompute;
     }
-    ASSERT_MSG(result.result == vk::Result::eSuccess, "Failed to create {} pipeline: {}", kind,
-               vk::to_string(result.result));
-    return std::move(result.value);
+    UNREACHABLE();
 }
 
 } // namespace
@@ -63,41 +59,349 @@ vk::UniquePipeline CheckPipeline(Result result, bool preloading, const char* kin
 
 Pipeline::Pipeline(const Instance& instance_, Scheduler& scheduler_, DescriptorHeap& desc_heap_,
                    const Shader::Profile& profile_, bool is_compute_)
-    : instance{instance_}, scheduler{scheduler_}, desc_heap{desc_heap_}, profile{profile_},
+    : instance{instance_}, scheduler{scheduler_}, profile{profile_}, desc_heap{desc_heap_},
       is_compute{is_compute_} {}
 
-Pipeline::~Pipeline() = default;
+// A deferred compile's worker ends before the pipelines do (PipelineCache::compiler is joined
+// first); a compile dropped at exit leaves the pipeline empty.
+Pipeline::~Pipeline() {}
+
+void Pipeline::WaitCompiled() const {
+    std::unique_lock lock{compile_mutex};
+    compile_cv.wait(lock, [this] { return compiled.load(std::memory_order_relaxed); });
+}
+
+void Pipeline::MarkCompiled() {
+    {
+        std::scoped_lock lock{compile_mutex};
+        compiled.store(true, std::memory_order_release);
+    }
+    compile_cv.notify_all();
+}
+
+void Pipeline::BuildOrDefer(const Deferral* deferral, std::function<void()> build) {
+    if (deferral == nullptr) {
+        build();
+        return;
+    }
+    compiled.store(false, std::memory_order_relaxed);
+    deferred = true;
+    deferral->submit([this, task = std::move(build)] {
+        task();
+        MarkCompiled();
+    });
+}
 
 void Pipeline::CreateLayouts(vk::ShaderStageFlags push_stages, const char* kind,
                              const std::string& debug_name) {
-    boost::container::small_vector<vk::DescriptorSetLayoutBinding, 32> bindings;
-    // A V# stored in a guest constant table is read at run time through the table pointer at
-    // ConstantTableBindingBase + the user-data SGPR (spirv_resource.cpp ConstantVar; BufferStride
-    // uses it for an indexed buffer's stride). The table binder resolves the V# itself, but the
-    // module also names that binding, so the layout must declare it. One entry per SGPR, shared
-    // by stages that use the same one.
-    boost::container::small_vector<std::pair<u32, vk::ShaderStageFlags>, 16> v2_tables;
-    u32 binding{};
-    u32 descriptors{};
-    for (const Shader::Info* stage : stages) {
-        if (!stage) {
+    // BB_V2_BINDLESS: a stage's sampled images and samplers are elements of the set-1 arrays
+    // (BindlessWanted), so the plan slots of that stage are not declared at all: the binder
+    // writes an index into the push block instead of a per-draw descriptor.
+    has_bindless = false;
+    v2_storage_buffer_stages = 0;
+    v2_offsets_exclusive_stages = 0;
+    v2_stage_summaries = {};
+    for (u32 s = 0; s < Shader::MaxStageTypes; ++s) {
+        const auto& stage_descriptors = v2_descriptors[s];
+        auto& summary = v2_stage_summaries[s];
+        summary.material_flat_mask = 0;
+        summary.material_inline_flat_mask = 0;
+        summary.material_table_mask = 0;
+        summary.material_spans.clear();
+        bool material_all_bindless = true;
+        bool material_flat_ok = true;
+        for (const auto& resource : stage_descriptors) {
+            if (resource.kind != ShaderV2::DescriptorKind::SampledImage &&
+                resource.kind != ShaderV2::DescriptorKind::Sampler) {
+                // The binder's fast paths must bind tables, buffers and GDS without walking the
+                // image descriptors again: keep the descriptor order, only the indices.
+                summary.non_image_descriptors.push_back(
+                    u16(&resource - stage_descriptors.data()));
+            }
+            if (!resource.bindless) {
+                ++summary.non_bindless_count;
+            } else {
+                summary.stage_has_bindless = true;
+            }
+            if (resource.kind == ShaderV2::DescriptorKind::SampledImage ||
+                resource.kind == ShaderV2::DescriptorKind::Sampler) {
+                ++summary.num_img_smp;
+                if (!resource.bindless) {
+                    material_all_bindless = false;
+                }
+                // BB_V2_MATERIAL_MEMO: the words this descriptor's sharp is built from. The
+                // cache rehashes them per draw instead of resolving the sharp again; a table
+                // word also needs its pointer pair in the identity and its range in the digest.
+                for (u32 i = 0; i < resource.dwords && i < resource.source.size(); ++i) {
+                    const bool from_table = (resource.table_mask & (1u << i)) != 0;
+                    if (from_table) {
+                        const u32 root = resource.source[i];
+                        if (root + 1 >= Shader::NUM_USER_DATA_REGS ||
+                            resource.table_offset[i] > 0xFFFF0000u) {
+                            material_flat_ok = false;
+                            continue;
+                        }
+                        summary.material_flat_mask |= u16(1u << root) | u16(1u << (root + 1));
+                        summary.material_table_mask |= u16(1u << root);
+                        // Only the words the descriptor reads: the S#/T# halves are contiguous,
+                        // the dynamic per-draw V# pointers between them are not part of a span.
+                        summary.material_spans.push_back(
+                            {u8(root), 0, 4, resource.table_offset[i]});
+                        const u32 end = (resource.table_offset[i] + u32(sizeof(u32)) + 3u) & ~3u;
+                        summary.pending_read_bytes[root] =
+                            std::max(summary.pending_read_bytes[root], end);
+                        summary.pending_read_mask |= (1u << root);
+                    } else if (resource.source[i] != ShaderV2::DescriptorBinding::FlatNone) {
+                        const u32 root = resource.source[i];
+                        if (root >= Shader::NUM_USER_DATA_REGS) {
+                            material_flat_ok = false;
+                            continue;
+                        }
+                        summary.material_flat_mask |= u16(1u << root);
+                        summary.material_inline_flat_mask |= u16(1u << root);
+                    }
+                }
+                continue;
+            }
+            if (resource.kind == ShaderV2::DescriptorKind::StorageImage) {
+                summary.has_storage_img = true;
+                if (resource.table_mask != 0) {
+                    for (u32 i = 0; i < resource.dwords && i < resource.source.size(); ++i) {
+                        if ((resource.table_mask & (1u << i)) == 0) {
+                            continue;
+                        }
+                        const u32 root = resource.source[i];
+                        if (root < summary.pending_read_bytes.size()) {
+                            const u32 end = (resource.table_offset[i] + u32(sizeof(u32)) + 3u) & ~3u;
+                            summary.pending_read_bytes[root] =
+                                std::max(summary.pending_read_bytes[root], end);
+                            summary.pending_read_mask |= (1u << root);
+                        }
+                    }
+                }
+                continue;
+            }
+            if (resource.kind == ShaderV2::DescriptorKind::Constants) {
+                const u32 root = resource.source[0];
+                if (root < summary.root_max_bytes.size()) {
+                    const u32 table_size =
+                        (resource.immediate[0] + u32(resource.dwords) * sizeof(u32) + 3u) & ~3u;
+                    summary.root_max_bytes[root] =
+                        std::max(summary.root_max_bytes[root], table_size);
+                    summary.pending_read_bytes[root] =
+                        std::max(summary.pending_read_bytes[root], table_size);
+                    summary.pending_read_mask |= (1u << root);
+                }
+                continue;
+            }
+            if (resource.kind != ShaderV2::DescriptorKind::StorageBuffer ||
+                resource.table_mask == 0) {
+                continue;
+            }
+            for (u32 i = 0; i < resource.dwords && i < resource.source.size(); ++i) {
+                if ((resource.table_mask & (1u << i)) == 0) {
+                    continue;
+                }
+                const u32 root = resource.source[i];
+                if (root >= summary.tables.size()) {
+                    continue;
+                }
+                const u32 end = resource.table_offset[i] + u32(sizeof(u32));
+                const u32 aligned_end = (end + 3u) & ~3u;
+                // No root_max_bytes: this V# table is only read on the CPU (V2BindTables::Resolve
+                // and stage A's snapshot), so stage A copies it into the packet blob instead of
+                // allocating and flushing a constant-ring slice no GPU descriptor names.
+                summary.pending_read_bytes[root] =
+                    std::max(summary.pending_read_bytes[root], aligned_end);
+                summary.pending_read_mask |= (1u << root);
+                u32 slot = 0;
+                while (slot < summary.table_count && summary.tables[slot].root != root) {
+                    ++slot;
+                }
+                if (slot == summary.table_count) {
+                    summary.tables[summary.table_count++] = {root, end};
+                } else {
+                    summary.tables[slot].bytes = std::max(summary.tables[slot].bytes, end);
+                }
+            }
+        }
+        // Merge the image/sampler words into the contiguous ranges the material key hashes. The
+        // sort is by (root, offset): the spans become the key's byte list, so their order must
+        // not depend on descriptor order. Overlapping words (an S# read by two descriptors) and
+        // adjacent words of one sharp merge; a gap (the game's dynamic V# pointers) stays out.
+        std::ranges::sort(summary.material_spans, [](const MaterialTableSpan& a,
+                                                   const MaterialTableSpan& b) {
+            return a.root != b.root ? a.root < b.root : a.offset < b.offset;
+        });
+        u32 merged = 0;
+        for (const MaterialTableSpan& span : summary.material_spans) {
+            if (merged != 0) {
+                MaterialTableSpan& last = summary.material_spans[merged - 1];
+                const u64 end = std::max<u64>(last.End(), u64(span.offset) + span.size);
+                if (last.root == span.root && u32(span.offset) <= last.End() &&
+                    end - last.offset <= 0xFFFFu) {
+                    last.size = u16(end - last.offset);
+                    continue;
+                }
+            }
+            summary.material_spans[merged++] = span;
+        }
+        summary.material_spans.resize(merged);
+        // BB_V2_MATERIAL_MEMO: a bundle is only meaningful when every image and sampler is a
+        // set-1 index (so the whole bind is the push block) and no storage image can alias a
+        // render target through it. The binder adds the fragment-stage and runtime-mode gates.
+        summary.material_eligible =
+            material_flat_ok && material_all_bindless && summary.stage_has_bindless &&
+            summary.num_img_smp > 0 &&
+            summary.num_img_smp <= Shader::AbiV2::BindlessMaxStageImages &&
+            !summary.has_storage_img;
+        has_bindless |= summary.stage_has_bindless;
+        const Shader::Info* st = stages[s];
+        if (st != nullptr && (v2_stages & (1u << s)) != 0) {
+            if (VsharpBind::StageNeedsStorageBuffers(stage_descriptors, *st,
+                                                     ShaderV2::VsharpWritableOn())) {
+                v2_storage_buffer_stages |= (1u << s);
+            }
+        }
+    }
+    // The old backend indexes PushData::buf_offsets by its own buffer binding, so a nonzero v2
+    // offset could land in an old stage's entry: allowed only when every other stage of the draw
+    // is v2 too or binds no guest buffer. Computed once per pipeline: the binder asks per V#.
+    for (u32 s = 0; s < Shader::MaxStageTypes; ++s) {
+        if (stages[s] == nullptr || (v2_stages & (1u << s)) == 0) {
             continue;
         }
-        const auto stage_bit = SwStageBits[u32(stage->sw_stage)];
+        bool exclusive = true;
+        for (u32 other = 0; other < Shader::MaxStageTypes && exclusive; ++other) {
+            const Shader::Info* info = stages[other];
+            if (info == nullptr || other == s || (v2_stages & (1u << other)) != 0) {
+                continue;
+            }
+            exclusive = info->buffers.empty();
+        }
+        if (exclusive) {
+            v2_offsets_exclusive_stages |= (1u << s);
+        }
+    }
+    // BB_V2_BINDLESS image census: which sampled-image classes of the fragment stage stay on
+    // their set-0 descriptor (a stage that is not bindless at all contributes its images too).
+    bindless_image_miss_mask = 0;
+    for (const auto& descriptor : v2_descriptors[u32(Shader::SwStage::Fragment)]) {
+        if (descriptor.kind == ShaderV2::DescriptorKind::SampledImage &&
+            descriptor.bindless_miss != 0) {
+            bindless_image_miss_mask |= u8(1u << (descriptor.bindless_miss - 1));
+        }
+    }
+    // BB_V2_BINDLESS census: the first reason this pipeline's draws stay on per-slot
+    // descriptors. The stage decides toggles/allowlist; its plan descriptors then tell the
+    // plan reasons (no sampled image, storage image, the 24/8 push-block limits).
+    bindless_refusal = ShaderV2::BindlessRefusal::None;
+    if (!has_bindless) {
+        constexpr u32 fragment_stage = u32(Shader::SwStage::Fragment);
+        const Shader::Info* fs = stages[fragment_stage];
+        if (fs == nullptr || (v2_stages & (1u << fragment_stage)) == 0) {
+            bindless_refusal = ShaderV2::BindlessRefusal::FragmentNotV2;
+        } else if (const auto stage_reason = ShaderV2::BindlessRefusalFor(*fs);
+                   stage_reason != ShaderV2::BindlessRefusal::None) {
+            bindless_refusal = stage_reason;
+        } else {
+            u32 images = 0;
+            u32 samplers = 0;
+            bool storage_image = false;
+            for (const auto& descriptor : v2_descriptors[fragment_stage]) {
+                switch (descriptor.kind) {
+                case ShaderV2::DescriptorKind::SampledImage:
+                    ++images;
+                    break;
+                case ShaderV2::DescriptorKind::StorageImage:
+                    storage_image = true;
+                    break;
+                case ShaderV2::DescriptorKind::Sampler:
+                    ++samplers;
+                    break;
+                default:
+                    break;
+                }
+            }
+            if (storage_image) {
+                bindless_refusal = ShaderV2::BindlessRefusal::StorageImage;
+            } else if (images == 0) {
+                bindless_refusal = ShaderV2::BindlessRefusal::NoImages;
+            } else if (images > Shader::AbiV2::BindlessMaxStageImages) {
+                bindless_refusal = ShaderV2::BindlessRefusal::ImageLimit;
+            } else if (samplers > Shader::AbiV2::BindlessMaxStageSamplers) {
+                bindless_refusal = ShaderV2::BindlessRefusal::SamplerLimit;
+            } else {
+                // The plan would have been BindlessCompatible; a mixed image type fails the
+                // module and leaves no fragment v2 module (FragmentNotV2 above).
+                bindless_refusal = ShaderV2::BindlessRefusal::Other;
+            }
+        }
+    }
+    if (UsesReady()) {
+        ready_layout = V2Ready::PipelineLayout();
+        ASSERT(ready_layout);
+        return;
+    }
+    boost::container::small_vector<vk::DescriptorSetLayoutBinding, 32> layout_bindings;
+    // A V# stored in a guest constant table is read at run time through the table pointer at
+    // Shader::AbiV2::ConstantTableBinding(stage, SGPR) (spirv_resource.cpp ConstantVar;
+    // BufferStride uses it for an indexed buffer's stride). The table binder resolves the V#
+    // itself, but the module also names that binding, so the layout must declare it. The stage's
+    // own range keeps the two user-data records from sharing a binding.
+    boost::container::small_vector<std::pair<u32, vk::ShaderStageFlags>, 16> v2_tables;
+    u32 next_binding{};
+    u32 descriptor_count{};
+    for (const Shader::Info* stage : stages) {
+        if (stage == nullptr) {
+            continue;
+        }
+        const auto vulkan_stage = StageBit(stage->sw_stage);
         // BB_SHADER_V2=on: the stage's layout is the v2 ABI's: set 0, the Plan resources at
-        // their slots and its flattened user data as a storage buffer above the old backend's
-        // bindings (ShaderV2::BindingBase), so a mixed pair never aliases them.
+        // their stage range (AbiV2::ResourceBinding) and its user-data record as a storage
+        // buffer at a binding above the old backend's range.
         if ((v2_stages & (1u << u32(stage->sw_stage))) != 0) {
-            bindings.push_back({
-                .binding = ShaderV2::UserDataBinding(u32(stage->sw_stage)),
-                .descriptorType = vk::DescriptorType::eStorageBuffer,
-                .descriptorCount = 1,
-                .stageFlags = stage_bit,
-            });
-            ++descriptors;
+            if (!uses_table &&
+                (v2_stages & Shader::AbiV2::FlatStageBit(u32(stage->sw_stage))) != 0) {
+                layout_bindings.push_back({
+                    .binding = ShaderV2::UserDataBinding(u32(stage->sw_stage)),
+                    .descriptorType = vk::DescriptorType::eStorageBuffer,
+                    .descriptorCount = 1,
+                    .stageFlags = vulkan_stage,
+                });
+                ++descriptor_count;
+            }
             // The module's own resources: binding = Plan slot, the type the generator picked.
             for (const auto& descriptor : v2_descriptors[u32(stage->sw_stage)]) {
-                bindings.push_back({
+                if (descriptor.bindless) {
+                    continue; // set 1 (Bindless::Layout), indexed from the push block
+                }
+                // A storage buffer's V# words may be read through a guest constant table; its
+                // pointer is a descriptor of its own (16384 + root) and stays in the layout in
+                // table mode too, where only the buffer descriptors themselves are dropped.
+                if (descriptor.kind == ShaderV2::DescriptorKind::StorageBuffer) {
+                    for (u32 i = 0; i < descriptor.dwords && i < descriptor.source.size(); ++i) {
+                        if ((descriptor.table_mask & (1u << i)) == 0) {
+                            continue;
+                        }
+                        const u32 table_binding = Shader::AbiV2::ConstantTableBindingForSlot(
+                            ShaderV2::StageSlot(u32(stage->sw_stage)), descriptor.source[i]);
+                        const auto it = std::find_if(v2_tables.begin(), v2_tables.end(),
+                                                     [table_binding](const auto& entry) {
+                                                         return entry.first == table_binding;
+                                                     });
+                        if (it == v2_tables.end()) {
+                            v2_tables.emplace_back(table_binding, vulkan_stage);
+                        } else {
+                            it->second |= vulkan_stage;
+                        }
+                    }
+                }
+                if (uses_table &&
+                    descriptor.kind == ShaderV2::DescriptorKind::StorageBuffer) {
+                    continue; // set 2: the row's {address, size} entries, no descriptor
+                }
+                layout_bindings.push_back({
                     .binding = descriptor.binding,
                     .descriptorType =
                         descriptor.kind == ShaderV2::DescriptorKind::Sampler
@@ -108,47 +412,27 @@ void Pipeline::CreateLayouts(vk::ShaderStageFlags push_stages, const char* kind,
                                         ? vk::DescriptorType::eStorageImage
                                         : vk::DescriptorType::eStorageBuffer,
                     .descriptorCount = 1,
-                    .stageFlags = stage_bit,
+                    .stageFlags = vulkan_stage,
                 });
-                ++descriptors;
-                if (descriptor.kind != ShaderV2::DescriptorKind::StorageBuffer) {
-                    continue;
-                }
-                for (u32 i = 0; i < descriptor.dwords && i < descriptor.source.size(); ++i) {
-                    if ((descriptor.table_mask & (1u << i)) == 0) {
-                        continue;
-                    }
-                    const u32 table_binding =
-                        Shader::AbiV2::ConstantTableBinding(
-                            stage->sw_stage == Shader::SwStage::Vertex, descriptor.source[i]);
-                    const auto it = std::find_if(v2_tables.begin(), v2_tables.end(),
-                                                 [table_binding](const auto& entry) {
-                                                     return entry.first == table_binding;
-                                                 });
-                    if (it == v2_tables.end()) {
-                        v2_tables.emplace_back(table_binding, stage_bit);
-                    } else {
-                        it->second |= stage_bit;
-                    }
-                }
+                ++descriptor_count;
             }
             continue;
         }
         // The vertex stage's descriptors at their fixed base (Shader::Backend::VertexStart).
         const bool vertex = stage->sw_stage == Shader::SwStage::Vertex && !is_compute;
-        const u32 before = binding;
+        const u32 before = next_binding;
         if (vertex) {
-            binding = Shader::Backend::VertexUnifiedBase;
+            next_binding = Shader::Backend::VertexUnifiedBase;
         }
         const auto add = [&](vk::DescriptorType type, u32 count) {
-            bindings.push_back({
-                .binding = binding,
+            layout_bindings.push_back({
+                .binding = next_binding,
                 .descriptorType = type,
                 .descriptorCount = count,
-                .stageFlags = stage_bit,
+                .stageFlags = vulkan_stage,
             });
-            binding += count;
-            descriptors += count;
+            next_binding += count;
+            descriptor_count += count;
         };
         for (size_t i = 0; i < stage->buffers.size(); ++i) {
             add(vk::DescriptorType::eStorageBuffer, 1);
@@ -162,68 +446,195 @@ void Pipeline::CreateLayouts(vk::ShaderStageFlags push_stages, const char* kind,
             add(vk::DescriptorType::eSampler, 1);
         }
         if (vertex) {
-            binding = before;
+            next_binding = before;
         }
     }
     for (const auto& [table_binding, table_stages] : v2_tables) {
-        bindings.push_back({
+        layout_bindings.push_back({
             .binding = table_binding,
             .descriptorType = vk::DescriptorType::eStorageBuffer,
             .descriptorCount = 1,
             .stageFlags = table_stages,
         });
-        ++descriptors;
+        ++descriptor_count;
     }
-    uses_push_descriptors = descriptors < instance.MaxPushDescriptors();
+    uses_push_descriptors = descriptor_count < instance.MaxPushDescriptors();
+    if (v2_stages != 0 && !uses_push_descriptors) {
+        static std::atomic<u32> told{0};
+        if (told.fetch_add(1, std::memory_order_relaxed) < 16) {
+            std::printf("V2 pipeline layout: %s %u descriptors, max push %u: descriptor set, not "
+                        "push descriptors\n",
+                        kind, descriptor_count, instance.MaxPushDescriptors());
+        }
+    }
     const auto device = instance.GetDevice();
-    auto [set_result, set_layout] = device.createDescriptorSetLayoutUnique({
+    auto [layout_result, layout] = device.createDescriptorSetLayoutUnique({
         .flags = uses_push_descriptors ? vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR
                                        : vk::DescriptorSetLayoutCreateFlagBits{},
-        .bindingCount = static_cast<u32>(bindings.size()),
-        .pBindings = bindings.data(),
+        .bindingCount = static_cast<u32>(layout_bindings.size()),
+        .pBindings = layout_bindings.data(),
     });
-    ASSERT_MSG(set_result == vk::Result::eSuccess, "Failed to create {} descriptor set layout: {}",
-               kind, vk::to_string(set_result));
-    desc_layout = std::move(set_layout);
+    ASSERT_MSG(layout_result == vk::Result::eSuccess,
+               "Failed to create {} descriptor set layout: {}", kind,
+               vk::to_string(layout_result));
+    desc_layout = std::move(layout);
 
-    const vk::PushConstantRange push_constants{
-        .stageFlags = push_stages,
-        .offset = 0,
-        .size = sizeof(Shader::PushData),
+    // The mod block follows the 128-byte PushData; a device below the 208 bytes cannot bind the
+    // pipeline, and the selection refuses the injection before it gets here.
+    const bool mod_push = (v2_stages & Shader::AbiV2::ModPushStageBit) != 0;
+    ASSERT_MSG(!(mod_push && has_bindless),
+               "{}: the mod injection and bindless both write push offset {}", kind,
+               Shader::AbiV2::BindlessPushOffset);
+    ASSERT_MSG(!mod_push || instance.MaxPushConstants() >=
+                                Shader::AbiV2::ModPushOffset + Shader::AbiV2::ModPushSize,
+               "{}: mod push block needs {} bytes, the device has {}", kind,
+               Shader::AbiV2::ModPushOffset + Shader::AbiV2::ModPushSize,
+               instance.MaxPushConstants());
+    const u32 bindless_push_size = Shader::AbiV2::BindlessPushOffset +
+                                   u32(sizeof(Shader::AbiV2::BindlessPushData));
+    ASSERT_MSG(!has_bindless || instance.MaxPushConstants() >= bindless_push_size,
+               "{}: bindless push block needs {} bytes, the device has {}", kind,
+               bindless_push_size, instance.MaxPushConstants());
+    // One range per pipeline layout: Vulkan forbids two push-constant ranges from naming the same
+    // stage, and the graphics layout covers every graphics stage. A mod's vertex block extends
+    // the one range; the other stages simply never read past their own members.
+    const vk::PushConstantRange push_constants[1]{
+        {
+            .stageFlags = push_stages,
+            .offset = 0,
+            .size = uses_table ? (has_bindless ? bindless_push_size
+                                              : u32(sizeof(u32)))
+                    : has_bindless ? bindless_push_size
+                    : mod_push     ? Shader::AbiV2::ModPushOffset + Shader::AbiV2::ModPushSize
+                                   : u32(sizeof(Shader::PushData)),
+        },
     };
     const vk::DescriptorSetLayout set = *desc_layout;
-    auto [layout_result, layout] = device.createPipelineLayoutUnique({
-        .setLayoutCount = 1U,
-        .pSetLayouts = &set,
+    // Set 1 is the global sampled-image and sampler arrays: one layout object, one persistent
+    // descriptor set the binder binds with the per-draw indices. Set 2 is the per-draw table;
+    // when the pipeline has no set 1, an empty layout keeps the table at index 2.
+    const vk::DescriptorSetLayout bindless_layout =
+        has_bindless ? Bindless::Layout() : vk::DescriptorSetLayout{};
+    if (uses_table && !has_bindless) {
+        auto [gap_result, gap] = device.createDescriptorSetLayoutUnique({});
+        ASSERT_MSG(gap_result == vk::Result::eSuccess,
+                   "{}: empty descriptor set layout: {}", kind, vk::to_string(gap_result));
+        table_gap_layout = std::move(gap);
+    }
+    const vk::DescriptorSetLayout set_layouts[3]{
+        set, has_bindless ? bindless_layout : table_gap_layout ? *table_gap_layout
+                                                                  : vk::DescriptorSetLayout{},
+        uses_table ? V2Table::Layout() : vk::DescriptorSetLayout{}};
+    auto [pipeline_result, created_layout] = device.createPipelineLayoutUnique({
+        .setLayoutCount = uses_table ? 3U : has_bindless ? 2U : 1U,
+        .pSetLayouts = set_layouts,
         .pushConstantRangeCount = 1U,
-        .pPushConstantRanges = &push_constants,
+        .pPushConstantRanges = push_constants,
     });
-    ASSERT_MSG(layout_result == vk::Result::eSuccess, "Failed to create {} pipeline layout: {}",
-               kind, vk::to_string(layout_result));
-    pipeline_layout = std::move(layout);
+    ASSERT_MSG(pipeline_result == vk::Result::eSuccess,
+               "Failed to create {} pipeline layout: {}", kind,
+               vk::to_string(pipeline_result));
+    pipeline_layout = std::move(created_layout);
     SetObjectName(device, *pipeline_layout, "{} PipelineLayout {}", kind, debug_name);
 }
 
-void Pipeline::BindResources(DescriptorWrites& set_writes, const Shader::PushData& push_data,
-                             std::span<const vk::DescriptorImageInfo> image_infos,
-                             std::span<const vk::DescriptorBufferInfo> buffer_infos) const {
-    const auto bind_point =
+void Pipeline::BindResources(DescriptorWrites& writes, const Shader::PushData& push,
+                             std::span<const vk::DescriptorImageInfo> image_spans,
+                             std::span<const vk::DescriptorBufferInfo> buffer_spans,
+                             std::span<const vk::DescriptorBufferInfo> table_spans,
+                             const Shader::AbiV2::ModPushData* mod_push_ptr,
+                             const Shader::AbiV2::BindlessPushData* bindless_push_ptr,
+                             u32 table_row) const {
+    const vk::PipelineBindPoint bind_point =
         IsCompute() ? vk::PipelineBindPoint::eCompute : vk::PipelineBindPoint::eGraphics;
-    const auto stage_flags = IsCompute() ? vk::ShaderStageFlagBits::eCompute : AllGraphicsStageBits;
+    const vk::ShaderStageFlags stage_flags =
+        IsCompute() ? vk::ShaderStageFlagBits::eCompute : AllGraphicsStageBits;
     const vk::PipelineLayout layout = *pipeline_layout;
-    scheduler.Record([layout, stage_flags, push_data](vk::CommandBuffer cmdbuf) {
-        cmdbuf.pushConstants(layout, stage_flags, 0u, sizeof(push_data), &push_data);
-    });
-    if (set_writes.empty()) {
+    bool skip_set0_writes = false;
+    if (!MultiDrawRecordResources(scheduler, *this, uses_push_descriptors, writes, push, table_row,
+                                  mod_push_ptr, bindless_push_ptr, skip_set0_writes)) {
+        const bool push_mod = mod_push_ptr != nullptr;
+        const bool push_bindless = bindless_push_ptr != nullptr;
+        const vk::DescriptorSet bindless_set =
+            has_bindless ? Bindless::Set() : vk::DescriptorSet{};
+        const vk::DescriptorSet table_set = uses_table ? V2Table::Set() : vk::DescriptorSet{};
+        // BB_V2_TABLE_DRAW_ID: the row is the series' base and comes from
+        // MultiDrawEnsureTableRow, once per run; a per-draw push would break the run.
+        const bool push_table = uses_table && !table_draw_id;
+        if (!push_table && !push_mod && !table_set) {
+            if (push_bindless) {
+                struct CombinedPush {
+                    Shader::PushData base;
+                    Shader::AbiV2::BindlessPushData bindless;
+                };
+                static_assert(sizeof(CombinedPush) ==
+                              Shader::AbiV2::BindlessPushOffset +
+                                  sizeof(Shader::AbiV2::BindlessPushData));
+                const CombinedPush combined{push, *bindless_push_ptr};
+                scheduler.Record([layout, stage_flags, combined, bindless_set,
+                                  bind_point](vk::CommandBuffer cmdbuf) {
+                    cmdbuf.pushConstants(layout, stage_flags, 0u, sizeof(combined), &combined);
+                    if (bindless_set) {
+                        cmdbuf.bindDescriptorSets(bind_point, layout, Shader::AbiV2::BindlessSet,
+                                                  bindless_set, {});
+                    }
+                });
+            } else {
+                scheduler.Record([layout, stage_flags, push, bindless_set,
+                                  bind_point](vk::CommandBuffer cmdbuf) {
+                    cmdbuf.pushConstants(layout, stage_flags, 0u, sizeof(push), &push);
+                    if (bindless_set) {
+                        cmdbuf.bindDescriptorSets(bind_point, layout, Shader::AbiV2::BindlessSet,
+                                                  bindless_set, {});
+                    }
+                });
+            }
+        } else {
+            const Shader::AbiV2::ModPushData mod =
+                mod_push_ptr != nullptr ? *mod_push_ptr : Shader::AbiV2::ModPushData{};
+            const Shader::AbiV2::BindlessPushData bindless =
+                bindless_push_ptr != nullptr ? *bindless_push_ptr
+                                             : Shader::AbiV2::BindlessPushData{};
+            const bool push_base = !uses_table;
+            scheduler.Record([layout, stage_flags, push, mod, push_mod, bindless, push_bindless,
+                              bindless_set, table_set, push_table, push_base, table_row,
+                              bind_point](vk::CommandBuffer cmdbuf) {
+                if (push_table) {
+                    // The row index is the only draw state in the push block; the module reads the
+                    // rest from the row.
+                    cmdbuf.pushConstants(layout, stage_flags, 0u, u32(sizeof(u32)), &table_row);
+                } else if (push_base) {
+                    cmdbuf.pushConstants(layout, stage_flags, 0u, sizeof(push), &push);
+                }
+                if (push_mod) {
+                    cmdbuf.pushConstants(layout, stage_flags, Shader::AbiV2::ModPushOffset,
+                                         sizeof(mod), &mod);
+                }
+                if (push_bindless) {
+                    cmdbuf.pushConstants(layout, stage_flags, Shader::AbiV2::BindlessPushOffset,
+                                         sizeof(bindless), &bindless);
+                }
+                if (bindless_set) {
+                    cmdbuf.bindDescriptorSets(bind_point, layout, Shader::AbiV2::BindlessSet,
+                                              bindless_set, {});
+                }
+                if (table_set) {
+                    cmdbuf.bindDescriptorSets(bind_point, layout, Shader::AbiV2::TableSet,
+                                              table_set, {});
+                }
+            });
+        }
+    }
+    if (writes.empty() || skip_set0_writes) {
         return;
     }
     if (!uses_push_descriptors) {
         // Descriptor set updates are device calls: they stay on this thread.
         const auto desc_set = desc_heap.Commit(*desc_layout);
-        for (auto& write : set_writes) {
+        for (auto& write : writes) {
             write.dstSet = desc_set;
         }
-        instance.GetDevice().updateDescriptorSets(set_writes, {});
+        instance.GetDevice().updateDescriptorSets(writes, {});
         scheduler.Record([bind_point, layout, desc_set](vk::CommandBuffer cmdbuf) {
             cmdbuf.bindDescriptorSets(bind_point, layout, 0, desc_set, {});
         });
@@ -231,7 +642,7 @@ void Pipeline::BindResources(DescriptorWrites& set_writes, const Shader::PushDat
     }
     if (!scheduler.IsRecordingDeferred()) {
         scheduler.Record([&](vk::CommandBuffer cmdbuf) {
-            cmdbuf.pushDescriptorSetKHR(bind_point, layout, 0, set_writes);
+            cmdbuf.pushDescriptorSetKHR(bind_point, layout, 0, writes);
         });
         return;
     }
@@ -242,43 +653,51 @@ void Pipeline::BindResources(DescriptorWrites& set_writes, const Shader::PushDat
     const auto within = [](const auto* p, u32 count, const auto& array) {
         return p >= array.data() && p + count <= array.data() + array.size();
     };
+    // A v2 draw's table descriptors point into their own array; a write belongs to exactly one
+    // info array, so the rebase picks the array it was found in.
     const bool bulk =
-        (!image_infos.empty() || !buffer_infos.empty()) &&
-        std::ranges::all_of(set_writes, [&](const vk::WriteDescriptorSet& write) {
+        (!image_spans.empty() || !buffer_spans.empty() || !table_spans.empty()) &&
+        std::ranges::all_of(writes, [&](const vk::WriteDescriptorSet& write) {
             return !write.pTexelBufferView &&
                    (!write.pImageInfo ||
-                    within(write.pImageInfo, write.descriptorCount, image_infos)) &&
+                    within(write.pImageInfo, write.descriptorCount, image_spans)) &&
                    (!write.pBufferInfo ||
-                    within(write.pBufferInfo, write.descriptorCount, buffer_infos));
+                    within(write.pBufferInfo, write.descriptorCount, buffer_spans) ||
+                    within(write.pBufferInfo, write.descriptorCount, table_spans));
         });
-    std::span<const vk::WriteDescriptorSet> writes;
+    std::span<const vk::WriteDescriptorSet> recorded;
     if (bulk) {
-        scheduler.ReserveRecordData(set_writes.size() * sizeof(vk::WriteDescriptorSet) +
-                                    image_infos.size_bytes() + buffer_infos.size_bytes() + 256);
-        writes = scheduler.RecordData(std::span<const vk::WriteDescriptorSet>{set_writes});
-        const auto images = scheduler.RecordData(image_infos);
-        const auto buffers = scheduler.RecordData(buffer_infos);
-        for (auto& write : std::span{const_cast<vk::WriteDescriptorSet*>(writes.data()),
-                                     writes.size()}) {
+        scheduler.ReserveRecordData(writes.size() * sizeof(vk::WriteDescriptorSet) +
+                                    image_spans.size_bytes() + buffer_spans.size_bytes() +
+                                    table_spans.size_bytes() + 256);
+        recorded = scheduler.RecordData(std::span<const vk::WriteDescriptorSet>{writes});
+        const auto images = scheduler.RecordData(image_spans);
+        const auto buffers = scheduler.RecordData(buffer_spans);
+        const auto tables = scheduler.RecordData(table_spans);
+        for (auto& write : std::span{const_cast<vk::WriteDescriptorSet*>(recorded.data()),
+                                     recorded.size()}) {
             if (write.pImageInfo) {
-                write.pImageInfo = images.data() + (write.pImageInfo - image_infos.data());
+                write.pImageInfo = images.data() + (write.pImageInfo - image_spans.data());
             }
             if (write.pBufferInfo) {
-                write.pBufferInfo = buffers.data() + (write.pBufferInfo - buffer_infos.data());
+                write.pBufferInfo =
+                    within(write.pBufferInfo, write.descriptorCount, buffer_spans)
+                        ? buffers.data() + (write.pBufferInfo - buffer_spans.data())
+                        : tables.data() + (write.pBufferInfo - table_spans.data());
             }
         }
     } else {
-        size_t bytes = set_writes.size() * sizeof(vk::WriteDescriptorSet) + 64;
-        for (const auto& write : set_writes) {
+        size_t bytes = writes.size() * sizeof(vk::WriteDescriptorSet) + 64;
+        for (const auto& write : writes) {
             bytes += write.descriptorCount *
                          (sizeof(vk::DescriptorBufferInfo) + sizeof(vk::DescriptorImageInfo) +
                           sizeof(vk::BufferView)) +
                      32;
         }
         scheduler.ReserveRecordData(bytes);
-        writes = scheduler.RecordData(std::span<const vk::WriteDescriptorSet>{set_writes});
-        for (auto& write : std::span{const_cast<vk::WriteDescriptorSet*>(writes.data()),
-                                     writes.size()}) {
+        recorded = scheduler.RecordData(std::span<const vk::WriteDescriptorSet>{writes});
+        for (auto& write : std::span{const_cast<vk::WriteDescriptorSet*>(recorded.data()),
+                                     recorded.size()}) {
             if (write.pBufferInfo) {
                 write.pBufferInfo =
                     scheduler.RecordData(std::span{write.pBufferInfo, write.descriptorCount}).data();
@@ -294,499 +713,20 @@ void Pipeline::BindResources(DescriptorWrites& set_writes, const Shader::PushDat
             }
         }
     }
-    scheduler.Record([bind_point, layout, writes](vk::CommandBuffer cmdbuf) {
-        cmdbuf.pushDescriptorSetKHR(bind_point, layout, 0, writes);
+    scheduler.Record([bind_point, layout, recorded](vk::CommandBuffer cmdbuf) {
+        cmdbuf.pushDescriptorSetKHR(bind_point, layout, 0, recorded);
     });
 }
 
 std::string Pipeline::GetDebugString() const {
     std::string names;
     for (const Shader::Info* stage : stages) {
-        if (stage) {
+        if (stage != nullptr) {
             const auto name = PipelineCache::GetShaderName(stage->hw_stage, stage->pgm_hash);
             names = names.empty() ? name : fmt::format("{},{}", names, name);
         }
     }
     return names;
 }
-
-// ComputePipeline
-
-ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
-                                 DescriptorHeap& desc_heap, const Shader::Profile& profile,
-                                 vk::PipelineCache pipeline_cache, ComputePipelineKey compute_key_,
-                                 const Shader::Info& info, vk::ShaderModule module,
-                                 SerializationSupport& sdata, bool preloading,
-                                 const std::vector<ShaderV2::DescriptorBinding>* v2_descriptors_)
-    : Pipeline{instance, scheduler, desc_heap, profile, true}, compute_key{compute_key_} {
-    stages[u32(Shader::SwStage::Compute)] = &info;
-    // Before the layouts: a v2 module's bindings are its Plan slots, so the old backend's
-    // per-resource bindings must not be declared for this pipeline.
-    if (v2_descriptors_ != nullptr) {
-        constexpr u32 stage = u32(Shader::SwStage::Compute);
-        v2_stages |= 1u << stage;
-        v2_descriptors[stage] = *v2_descriptors_;
-    }
-    const auto debug_name = GetDebugString();
-    CreateLayouts(vk::ShaderStageFlagBits::eCompute, "Compute", debug_name);
-    const vk::ComputePipelineCreateInfo pipeline_ci{
-        .stage =
-            {
-                .pNext = instance.IsSubgroupSize64Supported() ? &Wave64 : nullptr,
-                .stage = vk::ShaderStageFlagBits::eCompute,
-                .module = module,
-                .pName = "main",
-            },
-        .layout = *pipeline_layout,
-    };
-    std::shared_lock cache_lock{DriverPcache::CacheMutex()};
-    pipeline = CheckPipeline(instance.GetDevice().createComputePipelineUnique(pipeline_cache,
-                                                                              pipeline_ci),
-                             preloading, "compute");
-    SetObjectName(instance.GetDevice(), *pipeline, "Compute Pipeline {}", debug_name);
-}
-
-ComputePipeline::~ComputePipeline() = default;
-
-// GraphicsPipeline
-
-namespace {
-
-/// The dynamic state: everything Vulkan allows except what the key holds.
-boost::container::static_vector<vk::DynamicState, 32> DynamicStates(const Instance& instance,
-                                                                    bool has_vertex_bindings) {
-    boost::container::static_vector<vk::DynamicState, 32> states = {
-        vk::DynamicState::eViewportWithCount,  vk::DynamicState::eScissorWithCount,
-        vk::DynamicState::eBlendConstants,     vk::DynamicState::eDepthTestEnable,
-        vk::DynamicState::eDepthWriteEnable,   vk::DynamicState::eDepthCompareOp,
-        vk::DynamicState::eDepthBiasEnable,    vk::DynamicState::eDepthBias,
-        vk::DynamicState::eStencilTestEnable,  vk::DynamicState::eStencilReference,
-        vk::DynamicState::eStencilCompareMask, vk::DynamicState::eStencilWriteMask,
-        vk::DynamicState::eStencilOp,          vk::DynamicState::eCullMode,
-        vk::DynamicState::eFrontFace,          vk::DynamicState::eRasterizerDiscardEnable,
-        vk::DynamicState::eLineWidth,          vk::DynamicState::ePrimitiveRestartEnable,
-    };
-    if (instance.IsDepthBoundsSupported()) {
-        states.push_back(vk::DynamicState::eDepthBoundsTestEnable);
-        states.push_back(vk::DynamicState::eDepthBounds);
-    }
-    if (instance.IsDynamicColorWriteMaskSupported()) {
-        states.push_back(vk::DynamicState::eColorWriteMaskEXT);
-    }
-    if (instance.IsVertexInputDynamicState()) {
-        states.push_back(vk::DynamicState::eVertexInputEXT);
-    } else if (has_vertex_bindings) {
-        states.push_back(vk::DynamicState::eVertexInputBindingStride);
-    }
-    return states;
-}
-
-/// The blend state of color attachment `i`, with GCN's differences from Vulkan emulated.
-vk::PipelineColorBlendAttachmentState BlendAttachment(const Instance& instance,
-                                                      const GraphicsPipelineKey& key, u32 i) {
-    const auto& control = key.blend_controls[i];
-    const auto src_color = GcnToVk::BlendFactor(control.color_src_factor);
-    const auto dst_color = GcnToVk::BlendFactor(control.color_dst_factor);
-    const auto color_blend = GcnToVk::BlendOp(control.color_func);
-    const bool separate = control.separate_alpha_blend;
-    const auto src_alpha = separate ? GcnToVk::BlendFactor(control.alpha_src_factor) : src_color;
-    const auto dst_alpha = separate ? GcnToVk::BlendFactor(control.alpha_dst_factor) : dst_color;
-    const auto alpha_blend = separate ? GcnToVk::BlendOp(control.alpha_func) : color_blend;
-
-    // Vulkan ignores factors for min/max, but a factor zeroing one operand makes the operation
-    // a selection (min(s, 0) = 0, max(s, 0) = s for normalized alpha): an equivalent add.
-    auto eff_src_alpha = src_alpha;
-    auto eff_dst_alpha = dst_alpha;
-    auto eff_alpha_blend = alpha_blend;
-    if (alpha_blend == vk::BlendOp::eMin || alpha_blend == vk::BlendOp::eMax) {
-        const bool takes_max = alpha_blend == vk::BlendOp::eMax;
-        if (src_alpha == vk::BlendFactor::eOne && dst_alpha == vk::BlendFactor::eZero) {
-            eff_alpha_blend = vk::BlendOp::eAdd;
-            eff_src_alpha = takes_max ? vk::BlendFactor::eOne : vk::BlendFactor::eZero;
-            eff_dst_alpha = vk::BlendFactor::eZero;
-        } else if (src_alpha == vk::BlendFactor::eZero && dst_alpha == vk::BlendFactor::eOne) {
-            eff_alpha_blend = vk::BlendOp::eAdd;
-            eff_src_alpha = vk::BlendFactor::eZero;
-            eff_dst_alpha = takes_max ? vk::BlendFactor::eOne : vk::BlendFactor::eZero;
-        }
-    }
-    const bool self_scale = key.color_buffers[i].blend_self_scale;
-    const auto scaled_min_max = [](vk::BlendOp op, vk::BlendFactor src, vk::BlendFactor dst) {
-        return (op == vk::BlendOp::eMin || op == vk::BlendOp::eMax) &&
-               (src != vk::BlendFactor::eOne || dst != vk::BlendFactor::eOne);
-    };
-    if ((scaled_min_max(color_blend, src_color, dst_color) && !self_scale) ||
-        scaled_min_max(eff_alpha_blend, eff_src_alpha, eff_dst_alpha)) {
-        LOG_WARNING(Render_Vulkan,
-                    "Unimplemented use of min/max blend op with blend factor not equal to one.");
-    }
-
-    constexpr auto AllComponents = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                                   vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA;
-    vk::PipelineColorBlendAttachmentState state{
-        .blendEnable = control.enable,
-        .srcColorBlendFactor = src_color,
-        .dstColorBlendFactor = dst_color,
-        .colorBlendOp = color_blend,
-        .srcAlphaBlendFactor = eff_src_alpha,
-        .dstAlphaBlendFactor = eff_dst_alpha,
-        .alphaBlendOp = eff_alpha_blend,
-        .colorWriteMask =
-            instance.IsDynamicColorWriteMaskSupported() ? AllComponents : key.write_masks[i],
-    };
-    // The shader squares its output for this attachment (PsColorBuffer::blend_self_scale): the
-    // factors must not scale again.
-    if (self_scale) {
-        LOG_WARNING(Render_Vulkan,
-                    "Emulating scaled min/max blend with squared shader output on attachment {}",
-                    i);
-        state.srcColorBlendFactor = vk::BlendFactor::eOne;
-        state.dstColorBlendFactor = vk::BlendFactor::eOne;
-    }
-    // With alpha masked out of the export (CB_SHADER_MASK), GCN blends with source alpha 1;
-    // the shader still writes 0 there, so alpha-based color factors are resolved here.
-    const bool alpha_masked_out =
-        (key.cb_shader_mask.GetMask(i) & Gcn::ColorBufferMask::ComponentA) == 0;
-    const auto source_alpha_as_one = [](vk::BlendFactor factor) {
-        return factor == vk::BlendFactor::eSrcAlpha ? vk::BlendFactor::eOne
-                                                    : vk::BlendFactor::eZero; // 1 - A
-    };
-    const auto uses_source_alpha = [](vk::BlendFactor factor) {
-        return factor == vk::BlendFactor::eSrcAlpha || factor == vk::BlendFactor::eOneMinusSrcAlpha;
-    };
-    if (alpha_masked_out && uses_source_alpha(src_color)) {
-        state.srcColorBlendFactor = source_alpha_as_one(src_color);
-    }
-    if (alpha_masked_out && uses_source_alpha(dst_color)) {
-        state.dstColorBlendFactor = source_alpha_as_one(dst_color);
-    }
-    return state;
-}
-
-} // namespace
-
-GraphicsPipeline::GraphicsPipeline(
-    const Instance& instance, Scheduler& scheduler, DescriptorHeap& desc_heap,
-    const Shader::Profile& profile, const GraphicsPipelineKey& key_,
-    vk::PipelineCache pipeline_cache, std::span<const Shader::Info*, MaxShaderStages> infos,
-    std::span<const Shader::RuntimeInfo, MaxShaderStages> runtime_infos,
-    std::optional<const Shader::Gcn::FetchShaderData> fetch_shader_,
-    std::span<const vk::ShaderModule> modules, SerializationSupport& sdata, bool preloading,
-    std::array<const std::vector<ShaderV2::DescriptorBinding>*, MaxShaderStages> v2_descriptors_)
-    : Pipeline{instance, scheduler, desc_heap, profile, false}, key{key_},
-      fetch_shader{std::move(fetch_shader_)} {
-    const vk::Device device = instance.GetDevice();
-    v2_stages = key.v2_stages;
-    for (u32 stage = 0; stage < MaxShaderStages; ++stage) {
-        if (v2_descriptors_[stage] != nullptr) {
-            v2_descriptors[stage] = *v2_descriptors_[stage];
-        }
-    }
-    std::ranges::copy(infos, stages.begin());
-    const auto debug_name = GetDebugString();
-    CreateLayouts(AllGraphicsStageBits, "Graphics", debug_name);
-    const auto& fs_info = runtime_infos[u32(Shader::SwStage::Fragment)].hw.fs;
-
-    // Vertex input (static only without dynamic vertex input).
-    if (!preloading && !instance.IsVertexInputDynamicState()) {
-        VertexInputs<Gcn::Buffer> guest_buffers;
-        const auto& vs_info = runtime_infos[u32(Shader::SwStage::Vertex)].sw.vs;
-        GetVertexInputs(sdata.vertex_attributes, sdata.vertex_bindings, sdata.divisors,
-                        guest_buffers, vs_info.step_rate_0, vs_info.step_rate_1);
-    }
-    const vk::PipelineVertexInputDivisorStateCreateInfo divisor_state{
-        .vertexBindingDivisorCount = static_cast<u32>(sdata.divisors.size()),
-        .pVertexBindingDivisors = sdata.divisors.data(),
-    };
-    const vk::PipelineVertexInputStateCreateInfo vertex_input{
-        .pNext = sdata.divisors.empty() ? nullptr : &divisor_state,
-        .vertexBindingDescriptionCount = static_cast<u32>(sdata.vertex_bindings.size()),
-        .pVertexBindingDescriptions = sdata.vertex_bindings.data(),
-        .vertexAttributeDescriptionCount = static_cast<u32>(sdata.vertex_attributes.size()),
-        .pVertexAttributeDescriptions = sdata.vertex_attributes.data(),
-    };
-
-    // Rect and quad lists are drawn as patches (auxiliary tessellation shaders).
-    const vk::PipelineInputAssemblyStateCreateInfo input_assembly{
-        .topology = GcnToVk::PrimitiveType(key.prim_type),
-    };
-    const bool is_rect_list = key.prim_type == Gcn::PrimitiveType::RectList;
-    const bool is_quad_list = key.prim_type == Gcn::PrimitiveType::QuadList;
-    const vk::PipelineTessellationStateCreateInfo tessellation_state{
-        .patchControlPoints = is_rect_list ? 3U : (is_quad_list ? 4U : key.patch_control_points),
-    };
-
-    vk::StructureChain raster_chain = {
-        vk::PipelineRasterizationStateCreateInfo{
-            .depthClampEnable = key.depth_clamp_enable &&
-                                (!key.depth_clip_enable || instance.IsDepthClipEnableSupported()),
-            .rasterizerDiscardEnable = false,
-            .polygonMode = GcnToVk::PolygonMode(key.polygon_mode),
-            .lineWidth = 1.0f,
-        },
-        vk::PipelineRasterizationProvokingVertexStateCreateInfoEXT{
-            .provokingVertexMode = key.provoking_vtx_last == Gcn::ProvokingVtxLast::First
-                                       ? vk::ProvokingVertexModeEXT::eFirstVertex
-                                       : vk::ProvokingVertexModeEXT::eLastVertex,
-        },
-        vk::PipelineRasterizationDepthClipStateCreateInfoEXT{
-            .depthClipEnable = key.depth_clip_enable,
-        },
-    };
-    if (!instance.IsProvokingVertexSupported()) {
-        raster_chain.unlink<vk::PipelineRasterizationProvokingVertexStateCreateInfoEXT>();
-    }
-    if (!instance.IsDepthClipEnableSupported()) {
-        raster_chain.unlink<vk::PipelineRasterizationDepthClipStateCreateInfoEXT>();
-    }
-
-    if (!preloading) {
-        sdata.multisampling = {
-            .rasterizationSamples = GcnToVk::NumSamples(
-                key.num_samples, instance.GetColorSampleCounts() & instance.GetDepthSampleCounts()),
-            .sampleShadingEnable =
-                fs_info.addr_flags.persp_sample_ena || fs_info.addr_flags.linear_sample_ena,
-        };
-    }
-    const vk::PipelineViewportDepthClipControlCreateInfoEXT clip_control{
-        .negativeOneToOne = key.clip_space == Gcn::ClipSpace::MinusWToW,
-    };
-    const vk::PipelineViewportStateCreateInfo viewport_info{
-        .pNext = instance.IsDepthClipControlSupported() ? &clip_control : nullptr,
-    };
-    const auto dynamic_states = DynamicStates(instance, !sdata.vertex_bindings.empty());
-    const vk::PipelineDynamicStateCreateInfo dynamic_info{
-        .dynamicStateCount = static_cast<u32>(dynamic_states.size()),
-        .pDynamicStates = dynamic_states.data(),
-    };
-
-    // Stages: the translated ones, or generated ones where the primitive needs them.
-    // BB_SHADER_V2=on: a v2 fragment module leaves the colour-export state (swizzle and format
-    // per MRT) to 56 specialization constants, supplied from the pipeline key so a preloaded
-    // pipeline gets the values of the draw that first built it.
-    const bool v2_fragment = (key.v2_stages & (1u << u32(Shader::SwStage::Fragment))) != 0;
-    std::array<u32, Shader::AbiV2::SpecConstantCount> spec_values{};
-    std::array<vk::SpecializationMapEntry, Shader::AbiV2::SpecConstantCount> spec_entries{};
-    vk::SpecializationInfo fragment_spec{};
-    if (v2_fragment && infos[u32(Shader::SwStage::Fragment)] &&
-        infos[u32(Shader::SwStage::Fragment)]->mrt_mask != 0) {
-        Shader::AbiV2::FillColorConstants(spec_values, key.color_buffers);
-        for (u32 id = 0; id < Shader::AbiV2::SpecConstantCount; ++id) {
-            spec_entries[id] =
-                vk::SpecializationMapEntry{id, id * u32(sizeof(u32)), u32(sizeof(u32))};
-        }
-        fragment_spec =
-            vk::SpecializationInfo{Shader::AbiV2::SpecConstantCount, spec_entries.data(),
-                                   Shader::AbiV2::SpecConstantCount * sizeof(u32),
-                                   spec_values.data()};
-    }
-    boost::container::static_vector<vk::PipelineShaderStageCreateInfo, MaxShaderStages> shaders;
-    const auto add_stage = [&](vk::ShaderStageFlagBits stage, vk::ShaderModule module,
-                               const vk::SpecializationInfo* specialization = nullptr) {
-        shaders.push_back({
-            .pNext = instance.IsSubgroupSize64Supported() ? &Wave64 : nullptr,
-            .stage = stage,
-            .module = module,
-            .pName = "main",
-            .pSpecializationInfo = specialization,
-        });
-    };
-    const auto translated = [&](Shader::SwStage stage) -> vk::ShaderModule {
-        return infos[u32(stage)] ? modules[u32(stage)] : vk::ShaderModule{};
-    };
-    if (const auto module = translated(Shader::SwStage::Vertex)) {
-        add_stage(vk::ShaderStageFlagBits::eVertex, module);
-    }
-    if (const auto module = translated(Shader::SwStage::Geometry)) {
-        add_stage(vk::ShaderStageFlagBits::eGeometry, module);
-    }
-    if (const auto module = translated(Shader::SwStage::TessellationControl)) {
-        add_stage(vk::ShaderStageFlagBits::eTessellationControl, module);
-    } else if (is_rect_list || is_quad_list) {
-        if (!preloading) {
-            sdata.tcs = Shader::Backend::SPIRV::EmitAuxilaryTessShader(
-                is_quad_list ? AuxShaderType::QuadListTCS : AuxShaderType::RectListTCS, fs_info);
-        }
-        add_stage(vk::ShaderStageFlagBits::eTessellationControl, CompileSPV(sdata.tcs, device));
-    }
-    if (const auto module = translated(Shader::SwStage::TessellationEval)) {
-        add_stage(vk::ShaderStageFlagBits::eTessellationEvaluation, module);
-    } else if (is_rect_list || is_quad_list) {
-        if (!preloading) {
-            sdata.tes = Shader::Backend::SPIRV::EmitAuxilaryTessShader(
-                AuxShaderType::PassthroughTES, fs_info);
-        }
-        add_stage(vk::ShaderStageFlagBits::eTessellationEvaluation, CompileSPV(sdata.tes, device));
-    }
-    if (const auto module = translated(Shader::SwStage::Fragment)) {
-        add_stage(vk::ShaderStageFlagBits::eFragment, module,
-                  v2_fragment ? &fragment_spec : nullptr);
-    } else if (preloading ? !sdata.fragment.empty() : fs_info.clip_distance_emulation) {
-        if (!preloading) {
-            const auto& vs = runtime_infos[u32(Shader::SwStage::Vertex)].hw.vs;
-            sdata.fragment = Shader::Backend::SPIRV::EmitDiscardFragmentShader(vs.outputs);
-        }
-        add_stage(vk::ShaderStageFlagBits::eFragment, CompileSPV(sdata.fragment, device));
-    }
-
-    // Attachments.
-    const auto depth_format =
-        instance.GetSupportedFormat(GcnToVk::DepthFormat(key.z_format, key.stencil_format),
-                                    vk::FormatFeatureFlagBits2::eDepthStencilAttachment);
-    std::array<vk::Format, Shader::IR::NumRenderTargets> color_formats;
-    for (u32 i = 0; i < key.num_color_attachments; ++i) {
-        const auto& color = key.color_buffers[i];
-        const auto format = instance.GetSupportedFormat(
-            GcnToVk::SurfaceFormat(color.data_format, color.num_format),
-            vk::FormatFeatureFlagBits2::eColorAttachment);
-        if (!instance.IsFormatSupported(format, vk::FormatFeatureFlagBits2::eColorAttachment)) {
-            LOG_WARNING(Render_Vulkan, "color buffer format {} does not support COLOR_ATTACHMENT_BIT",
-                        vk::to_string(format));
-        }
-        color_formats[i] = format;
-    }
-    std::array<vk::SampleCountFlagBits, Gcn::NUM_COLOR_BUFFERS> color_samples;
-    std::ranges::transform(key.color_samples, color_samples.begin(), [&instance](u8 samples) {
-        return samples ? GcnToVk::NumSamples(samples, instance.GetColorSampleCounts())
-                       : vk::SampleCountFlagBits::e1;
-    });
-    const vk::AttachmentSampleCountInfoAMD mixed_samples{
-        .colorAttachmentCount = key.num_color_attachments,
-        .pColorAttachmentSamples = color_samples.data(),
-        .depthStencilAttachmentSamples =
-            GcnToVk::NumSamples(key.depth_samples, instance.GetDepthSampleCounts()),
-    };
-    const vk::PipelineRenderingCreateInfo rendering_ci{
-        .pNext = instance.IsMixedDepthSamplesSupported() ? &mixed_samples : nullptr,
-        .colorAttachmentCount = key.num_color_attachments,
-        .pColorAttachmentFormats = color_formats.data(),
-        .depthAttachmentFormat = key.z_format != Gcn::DepthBuffer::ZFormat::Invalid
-                                     ? depth_format
-                                     : vk::Format::eUndefined,
-        .stencilAttachmentFormat = key.stencil_format != Gcn::DepthBuffer::StencilFormat::Invalid
-                                       ? depth_format
-                                       : vk::Format::eUndefined,
-    };
-    std::array<vk::PipelineColorBlendAttachmentState, Gcn::NUM_COLOR_BUFFERS> attachments;
-    for (u32 i = 0; i < key.num_color_attachments; i++) {
-        attachments[i] = BlendAttachment(instance, key, i);
-    }
-    const vk::PipelineColorBlendStateCreateInfo color_blending{
-        .logicOpEnable =
-            instance.IsLogicOpSupported() && key.logic_op != Gcn::ColorControl::LogicOp::Copy,
-        .logicOp = GcnToVk::LogicOp(key.logic_op),
-        .attachmentCount = key.num_color_attachments,
-        .pAttachments = attachments.data(),
-        .blendConstants = std::array{1.0f, 1.0f, 1.0f, 1.0f},
-    };
-    // Required without extended dynamic state 3 (it is all dynamic in practice).
-    constexpr vk::PipelineDepthStencilStateCreateInfo depth_stencil_info{};
-
-    const vk::GraphicsPipelineCreateInfo pipeline_ci{
-        .pNext = &rendering_ci,
-        .stageCount = static_cast<u32>(shaders.size()),
-        .pStages = shaders.data(),
-        .pVertexInputState = !instance.IsVertexInputDynamicState() ? &vertex_input : nullptr,
-        .pInputAssemblyState = &input_assembly,
-        .pTessellationState = &tessellation_state,
-        .pViewportState = &viewport_info,
-        .pRasterizationState = &raster_chain.get(),
-        .pMultisampleState = &sdata.multisampling,
-        .pDepthStencilState =
-            !instance.IsExtendedDynamicState3Supported() ? &depth_stencil_info : nullptr,
-        .pColorBlendState = &color_blending,
-        .pDynamicState = &dynamic_info,
-        .layout = *pipeline_layout,
-    };
-    std::shared_lock cache_lock{DriverPcache::CacheMutex()};
-    // Based on bloodborne-mac/bloodborne-runtime@332a775 by Pablo Souza: some drivers (MoltenVK)
-    // reject a pipeline their shaders compiled for. Keep the empty pipeline and let the cache
-    // return no pipeline (the draw is skipped) instead of stopping the game. A preloaded cache
-    // entry that is rejected is still a damaged entry: WarmUp rebuilds the cache.
-    auto result = device.createGraphicsPipelineUnique(pipeline_cache, pipeline_ci);
-    if (result.result != vk::Result::eSuccess) {
-        if (preloading) {
-            throw Serialization::CorruptData{
-                fmt::format("cached graphics pipeline rejected by the driver: {}",
-                            vk::to_string(result.result))};
-        }
-        static std::atomic<u64> rejected{0};
-        const u64 n = rejected.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (n <= 8 || n % 256 == 0) {
-            LOG_ERROR(Render_Vulkan, "Failed to create graphics pipeline {}: {}; its draws are "
-                                     "skipped ({} rejected so far)",
-                      debug_name, vk::to_string(result.result), n);
-        }
-        return;
-    }
-    pipeline = std::move(result.value);
-    SetObjectName(device, *pipeline, "Graphics Pipeline {}", debug_name);
-}
-
-GraphicsPipeline::~GraphicsPipeline() = default;
-
-template <typename Attribute, typename Binding>
-void GraphicsPipeline::GetVertexInputs(
-    VertexInputs<Attribute>& attributes, VertexInputs<Binding>& bindings,
-    VertexInputs<vk::VertexInputBindingDivisorDescriptionEXT>& divisors,
-    VertexInputs<Gcn::Buffer>& guest_buffers, u32 step_rate_0, u32 step_rate_1,
-    std::span<const Gcn::Buffer> sharps) const {
-    using InstanceIdType = Shader::Gcn::VertexAttribute::InstanceIdType;
-    if (!fetch_shader || fetch_shader->attributes.empty()) {
-        return;
-    }
-    const auto& vs_info = GetStage(Shader::SwStage::Vertex);
-    const bool given = sharps.size() == fetch_shader->attributes.size();
-    for (u32 index = 0; const auto& attrib : fetch_shader->attributes) {
-        const auto step_rate = attrib.GetStepRate();
-        const auto buffer = given ? sharps[index] : attrib.GetSharp(vs_info);
-        ++index;
-        // An impossible format is a V# read while the game rewrote it (seen with BBSC on,
-        // 2026-10-14: data format 9 with number format 7): a float format for this draw instead
-        // of ending the session.
-        vk::Format format = GcnToVk::TrySurfaceFormat(buffer.GetDataFmt(), buffer.GetNumberFmt());
-        if (format == vk::Format::eUndefined) {
-            static std::atomic<u32> told{0};
-            if (told.fetch_add(1, std::memory_order_relaxed) < 4) {
-                LOG_WARNING(Render_Vulkan, "vertex attribute {} with data format {} and number "
-                            "format {}: read as 32-bit floats", attrib.semantic,
-                            u32(buffer.GetDataFmt()), u32(buffer.GetNumberFmt()));
-            }
-            format = vk::Format::eR32G32B32A32Sfloat;
-        }
-        attributes.push_back(Attribute{
-            .location = attrib.semantic,
-            .binding = attrib.semantic,
-            .format = format,
-            .offset = 0,
-        });
-        bindings.push_back(Binding{
-            .binding = attrib.semantic,
-            .stride = buffer.GetStride(),
-            .inputRate = step_rate == InstanceIdType::None ? vk::VertexInputRate::eVertex
-                                                           : vk::VertexInputRate::eInstance,
-        });
-        const u32 divisor = step_rate == InstanceIdType::OverStepRate0   ? step_rate_0
-                            : step_rate == InstanceIdType::OverStepRate1 ? step_rate_1
-                                                                         : 1;
-        if constexpr (std::is_same_v<Binding, vk::VertexInputBindingDescription2EXT>) {
-            bindings.back().divisor = divisor;
-        } else if (step_rate != InstanceIdType::None) {
-            divisors.push_back({.binding = attrib.semantic, .divisor = divisor});
-        }
-        guest_buffers.emplace_back(buffer);
-    }
-}
-
-template void GraphicsPipeline::GetVertexInputs(
-    VertexInputs<vk::VertexInputAttributeDescription>&,
-    VertexInputs<vk::VertexInputBindingDescription>&,
-    VertexInputs<vk::VertexInputBindingDivisorDescriptionEXT>&, VertexInputs<Gcn::Buffer>&, u32,
-    u32, std::span<const Gcn::Buffer>) const;
-template void GraphicsPipeline::GetVertexInputs(
-    VertexInputs<vk::VertexInputAttributeDescription2EXT>&,
-    VertexInputs<vk::VertexInputBindingDescription2EXT>&,
-    VertexInputs<vk::VertexInputBindingDivisorDescriptionEXT>&, VertexInputs<Gcn::Buffer>&, u32,
-    u32, std::span<const Gcn::Buffer>) const;
 
 } // namespace Vulkan

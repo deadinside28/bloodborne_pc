@@ -273,7 +273,9 @@ void GpuClockCopyTask(Vulkan::Rasterizer& rasterizer, const u8* data) {
     }
     const u64 value = GpuClock64();
     if (!rasterizer.WriteDataOnGpu(target, &value, sizeof(value))) {
+        rasterizer.WaitForInPlaceReadsOf(target, sizeof(value));
         std::memcpy(reinterpret_cast<void*>(target), &value, sizeof(value));
+        rasterizer.NoteCommandWrite(target, &value, sizeof(value), true);
     }
 }
 
@@ -293,6 +295,7 @@ void WriteDataTask(Vulkan::Rasterizer& rasterizer, const u8* data) {
     // Copies deferred to the recording thread that read the range precede the write; so do the
     // fences deferred to it (the guest sees this write).
     rasterizer.WaitHostCopiesFor(address, bytes);
+    rasterizer.WaitForInPlaceReadsOf(address, bytes);
     BbFreeCheck::Check(address, bytes, values, BbFreeCheck::WriteData);
     BbWriteLog::Note(address, values, bytes, BbWriteLog::WriteData);
     std::memcpy(reinterpret_cast<void*>(address), values, bytes);

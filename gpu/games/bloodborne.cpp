@@ -48,12 +48,12 @@ extern const Profile BloodborneProfile = {
     .buffer_copy_shader = 0xfefebf9f,
     // The camera's projection stores and the HUD's markers (BbGuestHooks::SetDisplayAspect).
     .camera_aspect = true,
-    // No GPU binding seen in them (2026-10-23, BB_HOST_ONLY tests: no arena binding, no page table
-    // entry without a source; 1256 MiB less GPU memory, ~0.6 GB less in all): 0 the memory system's
-    // own 116 MiB, 1 MAIN, 2 GFX, 6-9 and 11 small heaps, 12 HAVOK. Used by the GPU: 3 SystemShared,
-    // 4 GraphicsPrivate, 5 GraphicsPrivateB, 10 (8 MiB, its type 3).
+    // No GPU binding seen in them (CPU-only prot=0x3 heaps; 1251 MiB less GPU memory): 0 the memory
+    // system's own 116 MiB, 1 MAIN, 2 GFX, 6-8 and 11 small heaps, 12 HAVOK. Used by the GPU
+    // (prot=0x33): 3 SystemShared, 4 GraphicsPrivate, 5 GraphicsPrivateB, 9 (5 MiB Scaleform/UI,
+    // read in place through the BDA page table), 10 (8 MiB, its type 3).
     .host_only_allocations = (1ull << 0) | (1ull << 1) | (1ull << 2) | (1ull << 6) | (1ull << 7) |
-                             (1ull << 8) | (1ull << 9) | (1ull << 11) | (1ull << 12),
+                             (1ull << 8) | (1ull << 11) | (1ull << 12),
 };
 
 } // namespace Game

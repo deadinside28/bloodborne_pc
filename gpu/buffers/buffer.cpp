@@ -348,6 +348,7 @@ bool StreamBuffer::Prepare(u64 size, u64 alignment, bool allow_wait) {
     }
     if (wraps) {
         claimed = 0;
+        ++lap;
         // BB_STREAM_STATS=1 (diagnostics): what a frame streams, for the ring's size.
         static const bool stats = bb_env_on("BB_STREAM_STATS");
         if (stats) {

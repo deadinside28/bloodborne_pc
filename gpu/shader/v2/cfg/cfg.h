@@ -26,6 +26,8 @@ enum class BranchCond : u8 {
     Vccnz,
     Execz,
     Execnz,
+    LaneTrue,  ///< lifted per-lane branch: taken (succ[0]) when lane predicate is true
+    LaneFalse, ///< lifted per-lane branch: taken (succ[0]) when lane predicate is false
     Indirect, ///< s_setpc/s_swappc without a statically known target
     End,      ///< s_endpgm (or the end of the code)
 };

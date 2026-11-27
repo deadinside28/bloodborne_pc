@@ -4,14 +4,23 @@
 // (dirty registers, user data, constants) and stage B (draw recording thread) records it.
 
 #include "render/raster_internal.h"
+#include "memory/chunk_epoch.h"
 #include "render/shader_v2.h"
+#include "render/v2_flat_stats.h"
+#include "render/v2_ready.h"
+#include "render/v2_ready_ce_ring.h"
+#include "render/v2_ready_cpu.h"
+#include "render/v2_ready_reads.h"
+#include "render/v2_vsharp_bind.h"
+#include "render/v2_vsharp_inplace.h"
 #include "shim/bb_env.h"
 
 namespace Vulkan {
 
 // bbport: two-stage draw pipeline (vk_draw_pipe.h). Packet layout, 8-byte aligned parts:
 // DrawPacket, u16 block indices, u32 block words (RegDirty::BlockWords each), then per stage a
-// PacketStage with its user data and flattened user data, then (verification) the full file.
+// PacketStage with its ring bindings, user data, flattened user data and v2 SRT root snapshots,
+// then (verification) the full register file.
 namespace {
 enum class PacketKind : u32 { Draw, Task, Dispatch, Special, Indirect, IndirectDispatch };
 struct TaskPacket {
@@ -23,6 +32,8 @@ struct DrawPacket {
     PacketKind kind;
     const Pipeline* pipeline;
     const PreparedDraw* prepared;
+    u64 ready_inv_epoch;
+    u64 ready_req_seq;
     u32 index_offset;
     u8 is_indexed;
     u8 regs_reset;
@@ -33,6 +44,7 @@ struct DrawPacket {
     Gcn::CbDbExtent db_extent;
     u32 num_vsharps; ///< V#s of the vertex streams, after the indirect arguments
     u32 worker; ///< the resolve worker that copied constants for it (~0u: none)
+    Vulkan::V2Ready::IndexBlock ready_index{};
     u64 ring_end; ///< constant ring position after this packet's copies
     u64 worker_ring_end; ///< the same in that worker's ring
 };
@@ -42,7 +54,8 @@ struct PacketStage {
     u32 ud_size;
     u32 flat_size;
     u32 num_ring;
-    u32 pad;
+    u32 root_size; ///< BB_V2_STAGEA_TABLES: bytes of the SRT root blob after the user-data words
+    u32 indexed_by_v2_desc;
 };
 constexpr u32 AlignPacket(u32 size) {
     return (size + 7) & ~7u;
@@ -68,9 +81,7 @@ bool Rasterizer::DrawPipeWanted() {
 }
 
 bool Rasterizer::UseDrawPipe() const {
-    // BB_SHADER_V2=verify finishes the GPU per verified draw: the recording thread would make the
-    // registers and the scratch targets change under it, so the draw is recorded here.
-    return draw_pipe && !ShaderV2::Verify() && !host_markers_enabled &&
+    return draw_pipe && !host_markers_enabled &&
            !BbToggle::Disabled(BbToggle::DrawPipeline);
 }
 
@@ -156,6 +167,20 @@ bool ConstRamPipe() {
 }
 } // namespace
 
+void Rasterizer::NoteReadyCeDump(VAddr address, u64 size) {
+    (void)V2Ready::NoteCeDump(address, size);
+    if (!V2Ready::Available() || size == 0) {
+        return;
+    }
+    if (!UseDrawPipe()) {
+        if (V2ReadyReads::RangesWanted()) {
+            WaitForInPlaceReadsOf(address, size);
+        } else {
+            Finish();
+        }
+    }
+}
+
 void Rasterizer::WaitForPendingReads(VAddr address, u64 size) {
     if (!draw_pipe || !OnStageA()) {
         return;
@@ -204,14 +229,20 @@ void Rasterizer::WaitForPendingReads(VAddr address, u64 size) {
     // Stage B first: every packet that reads these bytes (noted on stage A) has run, and has
     // noted what it bound in place (gpu_reads) by then.
     const u64 noted = size == 0 ? 0 : pending_reads.Newest(address, size);
-    const u64 packet =
-        size == 0 ? 0 : std::max({untracked_reads_packet, noted, untracked_cpu_reads_packet});
+    const bool ce_range = V2ReadyReads::RangesWanted();
+    const u64 packet = size == 0 ? 0
+                                 : std::max({untracked_reads_packet, ready_reads_packet, noted,
+                                             untracked_cpu_reads_packet});
     if (!ConstRamPipe() || !UseDrawPipe() || size == 0) {
         DrainDrawPipe(DrawPipe::ReasonConstRam);
     } else if (draw_pipe->ReachedPacket(packet)) {
         ++constram_waits_skipped;
     } else {
         draw_pipe->WaitForPacket(packet, DrawPipe::ReasonConstRam);
+    }
+    u64 ready_tick = 0;
+    if (ce_range && size != 0 && V2Ready::Available()) {
+        ready_tick = V2ReadyReads::NewestOver(scheduler, address, size);
     }
     const u64 gpu_packet =
         size == 0 ? 0
@@ -220,17 +251,19 @@ void Rasterizer::WaitForPendingReads(VAddr address, u64 size) {
                                            : noted);
     const u64 gpu_waits_before = constram_gpu_waits;
     WaitForInPlaceReads(cpu_reads_gpu_wait ? packet : gpu_packet);
+    WaitForInPlaceTick(ready_tick);
     // BB_CONSTRAM_WAIT_LOG=1 (diagnostics): dumps that waited for the GPU, sampled.
     static const bool wait_log = bb_env("BB_CONSTRAM_WAIT_LOG") != nullptr;
     if (wait_log && constram_gpu_waits != gpu_waits_before) {
         static u32 logged = 0;
         if (logged++ < 400) {
             std::printf("ConstRam GPU wait: dump %#llx+%llu, newest reading packet %llu (untracked %llu, "
-                        "noted %llu, cpu %llu)\n",
+                        "noted %llu, cpu %llu, Ready tick %llu)\n",
                         (unsigned long long)address, (unsigned long long)size,
                         (unsigned long long)packet, (unsigned long long)untracked_reads_packet,
                         (unsigned long long)pending_reads.Newest(address, size),
-                        (unsigned long long)untracked_cpu_reads_packet);
+                        (unsigned long long)untracked_cpu_reads_packet,
+                        (unsigned long long)ready_tick);
         }
     }
     if (InPlaceReads::Enabled() && size != 0) {
@@ -263,22 +296,12 @@ void Rasterizer::WaitForPendingReads(VAddr address, u64 size) {
     }
 }
 
-void Rasterizer::WaitForInPlaceReads(u64 packet) {
-    // With the game's memory in place the draw reads these bytes when the GPU runs it, not when
-    // the recording thread binds them (a copy then, with the old model): a dump while it is still
-    // queued on the GPU gave it the next draw's data. Single frames showed another pass's quad:
-    // the finished picture in the top-left quarter, black around it, or the scene shifted by half
-    // the frame, bright around it (docs/Flicker_video_2026-10-17.ru.md). Rare: ~1 of 1000 dumps.
-    // BB_CONSTRAM_GPU_WAIT=0: not waited.
+void Rasterizer::WaitForInPlaceTick(u64 tick) {
+    // BB_CONSTRAM_GPU_WAIT=0: not waited (see WaitForInPlaceReads).
     static const bool enabled = !bb_env_off("BB_CONSTRAM_GPU_WAIT");
-    if (!enabled || packet == 0) {
+    if (!enabled || tick == 0) {
         return;
     }
-    const auto& entry = (*packet_ticks)[packet & 0xFFFF];
-    if (entry.packet.load(std::memory_order_acquire) != packet) {
-        return; // older than the table: long run
-    }
-    const u64 tick = entry.tick.load(std::memory_order_relaxed);
     auto* semaphore = scheduler.GetWorkSemaphore();
     if (semaphore->IsFree(tick)) {
         return;
@@ -302,6 +325,60 @@ void Rasterizer::WaitForInPlaceReads(u64 packet) {
         },
         &data, sizeof(data), BbToggle::PipelinedTasks, false);
     DrainDrawPipe(DrawPipe::ReasonConstRam);
+    const u64 start = __rdtsc();
+    semaphore->Wait(tick);
+    ++constram_gpu_waits;
+    constram_gpu_wait_cycles += __rdtsc() - start;
+}
+
+void Rasterizer::WaitForInPlaceReads(u64 packet) {
+    // With the game's memory in place the draw reads these bytes when the GPU runs it, not when
+    // the recording thread binds them (a copy then, with the old model): a dump while it is still
+    // queued on the GPU gave it the next draw's data. Single frames showed another pass's quad:
+    // the finished picture in the top-left quarter, black around it, or the scene shifted by half
+    // the frame, bright around it (docs/Flicker_video_2026-10-17.ru.md). Rare: ~1 of 1000 dumps.
+    // BB_CONSTRAM_GPU_WAIT=0: not waited.
+    static const bool enabled = !bb_env_off("BB_CONSTRAM_GPU_WAIT");
+    if (!enabled || packet == 0) {
+        return;
+    }
+    const auto& entry = (*packet_ticks)[packet & 0xFFFF];
+    if (entry.packet.load(std::memory_order_acquire) != packet) {
+        return; // older than the table: long run
+    }
+    WaitForInPlaceTick(entry.tick.load(std::memory_order_relaxed));
+}
+
+void Rasterizer::WaitForInPlaceReadsOf(VAddr address, u64 size) {
+    WaitForReadyReadsOf(address, size);
+    if (!draw_pipe || size == 0) {
+        return;
+    }
+    const u64 packet = gpu_reads.Newest(address, size);
+    if (packet == 0) {
+        return;
+    }
+    if (!DrawPipe::OnStageB()) {
+        WaitForInPlaceReads(packet);
+        return;
+    }
+    static const bool enabled = !bb_env_off("BB_CONSTRAM_GPU_WAIT");
+    const auto& entry = (*packet_ticks)[packet & 0xFFFF];
+    if (!enabled || entry.packet.load(std::memory_order_acquire) != packet) {
+        return;
+    }
+    const u64 tick = entry.tick.load(std::memory_order_relaxed);
+    auto* semaphore = scheduler.GetWorkSemaphore();
+    if (semaphore->IsFree(tick)) {
+        return;
+    }
+    semaphore->Refresh();
+    if (semaphore->IsFree(tick)) {
+        return;
+    }
+    if (scheduler.CurrentTick() <= tick) {
+        scheduler.Flush();
+    }
     const u64 start = __rdtsc();
     semaphore->Wait(tick);
     ++constram_gpu_waits;
@@ -372,7 +449,7 @@ bool RingDedupOn(const Instance& instance) {
 
 bool Rasterizer::CopyRingDeduplicated(
     u32 index, VAddr address, u64 size, u64 alignment,
-    boost::container::static_vector<RingBinding, Shader::NUM_BUFFERS>& out) {
+    boost::container::static_vector<RingBinding, MaxRingBindings>& out) {
     // The last copy of each (address, size), direct-mapped; hashed with 128 bits (equal bytes).
     struct Slot {
         VAddr address = 0;
@@ -440,10 +517,265 @@ bool Rasterizer::CopyRingDeduplicated(
     return true;
 }
 
-void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDraw* prepared,
-                           boost::container::static_vector<RingBinding, Shader::NUM_BUFFERS>& out,
-                           const Gcn::ComputeProgram* cs) {
+bool Rasterizer::RingMemoOn() const {
+    return BbMem::ChunkEpoch::GetMode() == BbMem::ChunkEpoch::Mode::On && !instance.IsIntegrated();
+}
+
+bool Rasterizer::RingMemoVerifyOn() {
+    return false;
+}
+
+bool Rasterizer::StreamWroteSince(VAddr address, u64 size, u64 seq) const {
+    if (stream_write_seq == seq) {
+        return false;
+    }
+    if (stream_write_seq - seq > StreamWriteSlots) {
+        return true;
+    }
+    const VAddr end = address + size;
+    for (u64 at = stream_write_seq; at > seq; --at) {
+        const StreamWrite& write = stream_writes[at % StreamWriteSlots];
+        if (write.seq == at && write.begin < end && address < write.end) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Rasterizer::NoteStreamWrite(VAddr address, u64 size) {
+    if (size == 0) {
+        return;
+    }
+    V2ReadyCeRing::InvalidateRange(address, size);
+    ++stream_write_seq;
+    stream_writes[stream_write_seq % StreamWriteSlots] = {address, address + size,
+                                                          stream_write_seq};
+}
+
+bool Rasterizer::CopyRingMemoized(
+    u32 index, VAddr address, u64 size, u64 alignment,
+    boost::container::static_vector<RingBinding, MaxRingBindings>& out,
+    bool probe_only, bool skip_lookup, V2RootCache* root_cache, u64* snapshot_at) {
+    if (size == 0 || size > VideoCore::BufferCache::STREAM_THRESHOLD) {
+        return false;
+    }
+    if (!ring_memo) {
+        if (probe_only) {
+            return false;
+        }
+        constexpr u64 slots = 8192;
+        ring_memo = std::make_unique<RingMemoEntry[]>(size_t{slots});
+        ring_memo_bits = u32(std::bit_width(slots) - 1);
+    }
+    BB_SECTION(ARingCopy);
+    const u64 generation = buffer_cache.BindingGeneration();
+    const u64 tick = scheduler.CurrentTick();
+    const u64 hash_key = (address * 0x9E3779B97F4A7C15ull) ^ (size * 0xC2B2AE3D27D4EB4Full);
+    const u64 base_slot = (hash_key >> (64 - ring_memo_bits)) & ~u64{1};
+    u64 slot = base_slot;
+    if (ring_memo[base_slot + 1].address == address && ring_memo[base_slot + 1].size == size) {
+        slot = base_slot + 1;
+    } else if (ring_memo[base_slot].address != address || ring_memo[base_slot].size != size) {
+        if (ring_memo[base_slot].address != 0 &&
+            (ring_memo[base_slot + 1].address == 0 ||
+             ring_memo[base_slot + 1].at < ring_memo[base_slot].at)) {
+            slot = base_slot + 1;
+        }
+    }
+    auto& entry = ring_memo[slot];
+    const bool valid = !skip_lookup &&
+                       BbMem::ChunkEpoch::GetMode() == BbMem::ChunkEpoch::Mode::On &&
+                       entry.address == address && entry.size == size &&
+                       (!(entry.epoch & BbMem::ChunkEpoch::GlobalFlag) || entry.tick == tick) &&
+                       BbMem::ChunkEpoch::StampHolds(entry.epoch, address, size) &&
+                       entry.generation == generation &&
+                       !StreamWroteSince(address, size, entry.stream_write) &&
+                       !buffer_cache.IsRegionGpuModified(address, size) &&
+                       !PendingWriteOverlaps(address, size);
+    std::optional<u64> offset;
+    if (valid) {
+        offset = constant_ring->Reuse(entry.at, size);
+        if (!offset && !probe_only) {
+            ++ring_memo_ring_old;
+        }
+    } else if (!probe_only) {
+        ++ring_memo_stale;
+    }
+    if (!offset && probe_only) {
+        return false;
+    }
+    if (offset) {
+        if (probe_only && buffer_cache.LayerMirrored(address, size)) {
+            return false;
+        }
+        ++ring_memo_hits;
+        ring_memo_saved += size;
+    } else {
+        struct ContentSlot {
+            const ConstantRing* ring = nullptr;
+            u64 size = 0;
+            XXH128_hash_t hash{};
+            u64 at = 0;
+        };
+        static constexpr u32 ContentSlots = 16384;
+        thread_local std::unique_ptr<std::array<ContentSlot, ContentSlots>> by_content;
+        thread_local std::unique_ptr<std::array<u8, VideoCore::BufferCache::STREAM_THRESHOLD>>
+            scratch;
+        if (!by_content) {
+            by_content = std::make_unique<std::array<ContentSlot, ContentSlots>>();
+            scratch =
+                std::make_unique<std::array<u8, VideoCore::BufferCache::STREAM_THRESHOLD>>();
+        }
+        const auto pre_stamp = BbMem::ChunkEpoch::CaptureStamp(address, size);
+        memory->CopySparseMemory(address, scratch->data(), size);
+        const u8* const src_bytes = scratch->data();
+        const XXH128_hash_t content_hash = XXH3_128bits(src_bytes, size);
+        ContentSlot* const cslot = &(*by_content)[content_hash.low64 & (ContentSlots - 1)];
+        if (cslot->ring == constant_ring.get() && cslot->size == size &&
+            XXH128_isEqual(cslot->hash, content_hash)) {
+            offset = constant_ring->Reuse(cslot->at, size);
+        }
+        if (offset) {
+            entry = {address, size, pre_stamp.Finalize(address, size), generation, tick, cslot->at,
+                     stream_write_seq};
+            ++ring_memo_hits;
+            ring_memo_saved += size;
+            if (root_cache != nullptr) {
+                root_cache->Record(cslot->at, src_bytes, u32(size));
+            }
+        } else {
+            offset = constant_ring->Allocate(size, alignment);
+            if (!offset) {
+                ++ring_memo_full;
+                return false;
+            }
+            const u64 alloc_at = constant_ring->LastAllocated();
+            u8* dst = constant_ring->Data(*offset);
+            u8* snapshot =
+                root_cache != nullptr ? root_cache->Scratch(alloc_at, u32(size)) : nullptr;
+            if (snapshot != nullptr) {
+                std::memcpy(snapshot, src_bytes, size);
+                std::memcpy(dst, snapshot, size);
+            } else {
+                std::memcpy(dst, src_bytes, size);
+            }
+            constant_ring->Flush(*offset, size);
+            *cslot = {constant_ring.get(), size, content_hash, alloc_at};
+            entry = {address, size, pre_stamp.Finalize(address, size), generation, tick, alloc_at,
+                     stream_write_seq};
+            ++ring_memo_misses;
+        }
+    }
+    if (snapshot_at != nullptr) {
+        *snapshot_at = entry.at;
+    }
+    if (BbSections::Enabled()) {
+        BbSections::ring_copies.fetch_add(1, std::memory_order_relaxed);
+        BbSections::ring_bytes.fetch_add(size, std::memory_order_relaxed);
+    }
+    out.push_back({index, static_cast<u32>(size), *offset, address, 0, 0});
+    return true;
+}
+
+void Rasterizer::CollectRingBindings(
+    const Shader::Info& stage, const PreparedDraw* prepared,
+    boost::container::static_vector<RingBinding, MaxRingBindings>& out, std::vector<u8>& v2_roots,
+    std::span<const ShaderV2::DescriptorBinding> v2_descriptors, const Gcn::ComputeProgram* cs,
+    bool v2_stage, bool v2_flat, bool v2_needs_buffers,
+    const Pipeline::V2StageSummary* v2_summary, bool* v2_desc_indexed) {
     BB_SECTION(ARing);
+    if (v2_desc_indexed != nullptr) {
+        *v2_desc_indexed = false;
+    }
+    const u64 alignment = std::max<u64>(instance.StorageMinAlignment(),
+                                        instance.UniformMinAlignment());
+    const bool sync_live_roots = !UseDrawPipe();
+    // v2_roots is one blob for every stage of the draw (PostDraw packs each stage's slice from
+    // its own begin). A RingBinding's address is relative to this stage's slice: stage B reads
+    // it from ring_stage.roots, which points at the slice, not at the blob.
+    const size_t stage_blob_base = v2_roots.size();
+    if (v2_stage) {
+        if (v2_summary != nullptr && v2_summary->pending_read_mask != 0) {
+            const auto flat = stage.FlatUserData();
+            // BB_V2_STAGEA_TABLES: the game's constant engine dumps its SRT tables into a ~25-page
+            // ring ~14000 times a second. The snapshot below is taken on stage A before a later
+            // DumpConstRam can overwrite the table, so stage B reads this draw's own words from
+            // the constant ring (GPU-side table descriptor) and the packet's ordinary-memory blob
+            // (CPU-side descriptor resolution).
+            static const bool stagea_tables = BbToggle::V2StageATables();
+            u32 mask = v2_summary->pending_read_mask;
+            while (mask != 0) {
+                const u32 root = u32(std::countr_zero(mask));
+                mask &= mask - 1u;
+                if (root + 1u >= flat.size()) {
+                    continue;
+                }
+                const VAddr addr =
+                    (VAddr(flat[root]) | (VAddr(flat[root + 1u]) << 32)) & 0xFFFFFFFFFFFFull;
+                const u32 note_bytes = v2_summary->pending_read_bytes[root];
+                const u32 read_bytes = std::min<u32>(note_bytes, 4096u);
+                if (addr == 0 || read_bytes == 0) {
+                    continue;
+                }
+                bool copied = false;
+                bool noted = false;
+                if (stagea_tables && cs == nullptr) {
+                    if (sync_live_roots) {
+                        if (v2_summary->root_max_bytes[root] == 0) {
+                            continue;
+                        }
+                        copied = CopyRingMemoized(
+                            V2RootRingBase + root, addr, read_bytes, alignment, out,
+                            /*probe_only=*/false, /*skip_lookup=*/false, nullptr, nullptr);
+                        if (copied) {
+                            out.back().address = RingRootRingOnly;
+                        }
+                        continue;
+                    }
+                    if (v2_summary->root_max_bytes[root] == 0) {
+                        const size_t blob_offset = v2_roots.size();
+                        v2_roots.resize(blob_offset + read_bytes);
+                        memory->CopySparseMemory(addr, v2_roots.data() + blob_offset, read_bytes);
+                        out.push_back({V2RootRingBase + root, read_bytes, RingCpuOnlyRoot,
+                                       blob_offset - stage_blob_base, 0, 0});
+                        copied = true;
+                    } else {
+                        u64 root_at = ~0ull;
+                        copied = CopyRingMemoized(
+                            V2RootRingBase + root, addr, read_bytes, alignment, out,
+                            /*probe_only=*/false, /*skip_lookup=*/false, &v2_root_cache, &root_at);
+                        if (copied) {
+                            RingBinding& binding = out.back();
+                            const size_t blob_offset = v2_roots.size();
+                            binding.address = blob_offset - stage_blob_base;
+                            v2_roots.resize(blob_offset + read_bytes);
+                            const V2RootCache::View root_view =
+                                v2_root_cache.Find(root_at, read_bytes);
+                            if (root_view.bytes != nullptr) {
+                                std::memcpy(v2_roots.data() + blob_offset, root_view.bytes,
+                                            read_bytes);
+                            } else {
+                                memory->CopySparseMemory(addr, v2_roots.data() + blob_offset,
+                                                         read_bytes);
+                            }
+                        }
+                    }
+                }
+                if (!copied && !noted) {
+                    NotePendingRead(addr, note_bytes);
+                } else if (!noted && note_bytes > read_bytes) {
+                    NotePendingRead(addr + read_bytes, note_bytes - read_bytes);
+                }
+            }
+        }
+        if (cs == nullptr && !v2_needs_buffers) {
+            if (v2_flat) {
+                CollectV2FlatRecord(stage, alignment, out);
+            }
+            return;
+        }
+    }
+
     const PreparedStage* prepared_stage = nullptr;
     if (prepared && !BbToggle::Disabled(BbToggle::PreparedResources)) {
         for (u32 i = 0; i < prepared->num_stages; ++i) {
@@ -455,9 +787,10 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
             }
         }
     }
-    const u64 alignment = std::max<u64>(instance.StorageMinAlignment(),
-                                        instance.UniformMinAlignment());
     const auto copy = [&](u32 index, const void* source, VAddr address, u64 size) {
+        if (!source && address != 0 && RingMemoOn()) {
+            return CopyRingMemoized(index, address, size, alignment, out);
+        }
         if (!source && address != 0 && RingDedupOn(instance)) {
             return CopyRingDeduplicated(index, address, size, alignment, out);
         }
@@ -489,32 +822,9 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
     // BB_CONSTANTS_IN_PLACE: nothing is copied here; the recording thread binds the game's memory
     // (or copies what is not in place, a read noted below).
     const bool constants_in_place = VideoCore::ConstantsInPlace();
-    for (u32 index = 0; index < stage.buffers.size(); ++index) {
-        const auto& desc = stage.buffers[index];
-        if (desc.IsSpecial()) {
-            if (desc.buffer_type == Shader::BufferType::Flatbuf &&
-                !stage.flattened_ud_buf.empty()) {
-                copy(index, stage.flattened_ud_buf.data(), 0,
-                     stage.flattened_ud_buf.size() * sizeof(u32));
-            }
-            continue;
-        }
-        VAddr address;
-        u64 size;
-        {
-            BB_SECTION(ARingSharp);
-            const auto vsharp = prepared_stage ? prepared_stage->buffer_sharps[index]
-                                               : desc.GetSharp(stage);
-            address = vsharp.base_address;
-            if (address == 0 || vsharp.GetSize() == 0) {
-                continue;
-            }
-            size = memory->ClampRangeSize(address, vsharp.GetSize());
-        }
-        if (desc.is_written) {
-            // The game's copy shader: what its control list names, not the tens of MiB bound (they
-            // kept every constant around them from the ring: bound in place, a later constant RAM
-            // dump changed them before the GPU read them, single frames drew another draw's quad).
+
+    const auto collect_buffer = [&](u32 index, VAddr address, u64 size, bool is_written) {
+        if (is_written) {
             thread_local std::vector<std::pair<unsigned long long, unsigned long long>> dests;
             dests.clear();
             if (cs && CopyDestinationsPrecise() &&
@@ -525,7 +835,7 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
             } else {
                 NotePendingGpuWrite(address, size);
             }
-            continue;
+            return;
         }
         if (BbCeStats::Enabled()) {
             BbCeStats::Check(size <= VideoCore::BufferCache::STREAM_THRESHOLD
@@ -533,10 +843,6 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
                                  : BbCeStats::LargeBuffer,
                              address, size);
         }
-        // The stream path of BufferCache::ObtainBuffer, taken here: small, read-only, not
-        // written by the GPU (now or by work still queued for the recording thread). What is not
-        // copied is read on the recording thread: a CPU write over these bytes on this thread
-        // waits for the packet (WaitForPendingReads).
         if (BbSections::Enabled()) {
             BbSections::ring_buffers.fetch_add(1, std::memory_order_relaxed);
         }
@@ -545,7 +851,7 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
             out.push_back({index, static_cast<u32>(size), RingPending, address, 0,
                            u32(hle_candidate)});
             pending_resolve.Note(address, size, draw_pipe->NextPacket());
-            continue;
+            return;
         }
         bool copyable;
         {
@@ -560,11 +866,116 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
             BB_SECTION(ARingNote);
             NotePendingRead(address, size);
         }
-        // Diagnostics (BB_TRACE_CB*, BB_RING_REASONS): out of the loop's way when none is set.
         if (RingTraceOn()) [[unlikely]] {
             TraceRingBinding(stage, index, address, size, copied, copyable, constants_in_place,
                              hle_candidate);
         }
+    };
+
+    const bool v2_desc_loop =
+        v2_stage && cs == nullptr && v2_needs_buffers && !v2_descriptors.empty();
+    if (v2_desc_loop) {
+        if (v2_desc_indexed != nullptr) {
+            *v2_desc_indexed = true;
+        }
+        std::array<V2BindTables::StagedTable, Shader::NUM_USER_DATA_REGS> staged{};
+        u32 staged_count = 0;
+        for (const auto& binding : out) {
+            if (binding.index < V2RootRingBase ||
+                binding.index >= V2RootRingBase + Shader::NUM_USER_DATA_REGS ||
+                binding.address == RingRootRingOnly || binding.size == 0) {
+                continue;
+            }
+            staged[staged_count++] = {binding.index - V2RootRingBase,
+                                      v2_roots.data() + stage_blob_base + binding.address,
+                                      binding.size};
+        }
+        const bool vsharp_fmt_null = ShaderV2::VsharpFmtNullOn();
+        ASSERT_MSG(v2_descriptors.size() <= V2RootRingBase,
+                   "v2 plan has %zu descriptors, past the root index range", v2_descriptors.size());
+        const auto flat = stage.FlatUserData();
+        for (u32 desc_index = 0;
+             desc_index < v2_descriptors.size() && out.size() < out.capacity(); ++desc_index) {
+            const auto& resource = v2_descriptors[desc_index];
+            if (resource.kind != ShaderV2::DescriptorKind::StorageBuffer) {
+                continue;
+            }
+            const bool is_written =
+                (resource.usage & (GcnV2::Plan::UsageWrite | GcnV2::Plan::UsageStore |
+                                   GcnV2::Plan::UsageAtomic)) != 0;
+            std::array<u32, 8> dwords{};
+            bool readable = true;
+            if (resource.table_mask != 0) {
+                readable = V2BindTables::Resolve(
+                    resource, flat, dwords,
+                    std::span<const V2BindTables::StagedTable>{staged.data(), staged_count});
+            } else {
+                for (u32 i = 0; i < resource.dwords && i < dwords.size(); ++i) {
+                    if (resource.source[i] == ShaderV2::DescriptorBinding::FlatNone) {
+                        dwords[i] = resource.immediate[i];
+                    } else if (resource.source[i] < flat.size()) {
+                        dwords[i] = flat[resource.source[i]];
+                    } else {
+                        readable = false;
+                        break;
+                    }
+                }
+            }
+            VAddr address = 0;
+            u64 sharp_size = 0;
+            u64 size = 0;
+            if (readable) {
+                Gcn::Buffer sharp{};
+                std::memcpy(&sharp, dwords.data(),
+                            std::min(sizeof(sharp), size_t(resource.dwords) * sizeof(u32)));
+                address = VAddr(u64(sharp.base_address) & 0xFFFFFFFFFFFFull);
+                sharp_size = sharp.GetSize();
+                if (address != 0 && sharp_size != 0) {
+                    size = memory->ClampRangeSize(address, sharp_size);
+                }
+            }
+            if (!readable || address == 0 || sharp_size == 0 || (vsharp_fmt_null && size == 0)) {
+                if (vsharp_fmt_null) {
+                    out.push_back({desc_index, 0, RingDirect, 0, 0, 0,
+                                   VsharpBind::NullVsharpBuffer(instance), 0});
+                }
+                continue;
+            }
+            if (is_written) {
+                NotePendingGpuWrite(address, size);
+                continue;
+            }
+            collect_buffer(desc_index, address, size, false);
+        }
+    }
+    if (!v2_desc_loop) {
+        for (u32 index = 0; index < stage.buffers.size(); ++index) {
+            const auto& desc = stage.buffers[index];
+            if (desc.IsSpecial()) {
+                if (desc.buffer_type == Shader::BufferType::Flatbuf && !v2_stage &&
+                    !stage.flattened_ud_buf.empty()) {
+                    copy(index, stage.flattened_ud_buf.data(), 0,
+                         stage.flattened_ud_buf.size() * sizeof(u32));
+                }
+                continue;
+            }
+            VAddr address;
+            u64 size;
+            {
+                BB_SECTION(ARingSharp);
+                const auto vsharp = prepared_stage ? prepared_stage->buffer_sharps[index]
+                                                   : desc.GetSharp(stage);
+                address = vsharp.base_address;
+                if (address == 0 || vsharp.GetSize() == 0) {
+                    continue;
+                }
+                size = memory->ClampRangeSize(address, vsharp.GetSize());
+            }
+            collect_buffer(index, address, size, desc.is_written);
+        }
+    }
+    if (v2_flat) {
+        CollectV2FlatRecord(stage, alignment, out);
     }
 }
 
@@ -701,8 +1112,10 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
 
 void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_prepared,
                           bool is_indexed, u32 index_offset, const Gcn::ComputeProgram* cs,
-                          const IndirectDraw* indirect) {
+                          const IndirectDraw* indirect, u64 ready_inv_epoch, u64 ready_req_seq,
+                          const Vulkan::V2Ready::IndexBlock* ready_index) {
     BB_SECTION(APostDraw);
+    ASSERT(OnStageA());
     auto& dirty = liverpool->pipe_dirty;
     if (!pipe_synced) {
         // Stage B has not run yet: its register copy starts as this one.
@@ -718,9 +1131,12 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
     const auto stages =
         pipeline ? pipeline->GetStages() : std::span<const Shader::Info* const>{};
     // Constants: copied here into the ring, the recording thread only binds them.
-    thread_local std::array<boost::container::static_vector<RingBinding, Shader::NUM_BUFFERS>,
-                            Shader::MaxStageTypes>
-        rings;
+    auto& rings = *post_draw_rings;
+    thread_local std::vector<u8> v2_root_blob;
+    v2_root_blob.clear();
+    std::array<u32, Shader::MaxStageTypes> v2_root_begin{};
+    std::array<u32, Shader::MaxStageTypes> v2_root_size{};
+    std::array<bool, Shader::MaxStageTypes> v2_desc_indexed_stages{};
     u32 num_stages = 0;
     bool resolve = false; // constants left to a resolve worker
     u32 size = sizeof(DrawPacket) + AlignPacket(num_blocks * sizeof(u16)) +
@@ -768,17 +1184,20 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
                         last_hash = stage->pgm_hash;
                     }
                 }
-                for (u32 index = 0; index < stage->buffers.size(); ++index) {
-                    const auto& desc = stage->buffers[index];
-                    if (desc.IsSpecial()) {
-                        continue;
-                    }
-                    const auto vsharp = desc.GetSharp(*stage);
-                    if (vsharp.base_address < watch.first + watch.second &&
-                        watch.first < vsharp.base_address + vsharp.GetSize()) {
-                        ++(vsharp.GetSize() <= VideoCore::BufferCache::STREAM_THRESHOLD ? ring_hits
-                                                                                      : vs_hits);
-                        last_hash = stage->pgm_hash;
+                if (!pipeline->UsesReady()) {
+                    for (u32 index = 0; index < stage->buffers.size(); ++index) {
+                        const auto& desc = stage->buffers[index];
+                        if (desc.IsSpecial()) {
+                            continue;
+                        }
+                        const auto vsharp = desc.GetSharp(*stage);
+                        if (vsharp.base_address < watch.first + watch.second &&
+                            watch.first < vsharp.base_address + vsharp.GetSize()) {
+                            ++(vsharp.GetSize() <= VideoCore::BufferCache::STREAM_THRESHOLD
+                                   ? ring_hits
+                                   : vs_hits);
+                            last_hash = stage->pgm_hash;
+                        }
                     }
                 }
                 if (std::chrono::steady_clock::now() - report > std::chrono::seconds(2)) {
@@ -809,19 +1228,55 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
                 }
             }
             ring.clear();
-            if (constant_ring && !BbToggle::Disabled(BbToggle::ConstantRing)) {
-                CollectRingBindings(*stage, used_prepared, ring, cs);
+            if (pipeline && pipeline->UsesReady()) {
+                const bool ce_range = V2ReadyReads::RangesWanted();
+                (ce_range ? ready_reads_packet : untracked_reads_packet) = draw_pipe->NextPacket();
+            } else if (constant_ring && !BbToggle::Disabled(BbToggle::ConstantRing)) {
+                const bool v2_stage =
+                    pipeline != nullptr &&
+                    (pipeline->V2Stages() & (1u << u32(stage->sw_stage))) != 0;
+                const bool v2_flat =
+                    v2_stage && (pipeline->V2FlatStages() & (1u << u32(stage->sw_stage))) != 0;
+                const bool v2_needs_buffers =
+                    !v2_stage ||
+                    (pipeline->V2StorageBufferStages() & (1u << u32(stage->sw_stage))) != 0;
+                const auto* v2_summary =
+                    v2_stage ? &pipeline->GetV2StageSummary(u32(stage->sw_stage)) : nullptr;
+                const auto v2_descriptors =
+                    v2_stage ? pipeline->V2Descriptors(u32(stage->sw_stage))
+                             : std::span<const ShaderV2::DescriptorBinding>{};
+                v2_root_begin[num_stages] = u32(v2_root_blob.size());
+                bool v2_desc_indexed = false;
+                CollectRingBindings(*stage, used_prepared, ring, v2_root_blob, v2_descriptors,
+                                    cs, v2_stage, v2_flat, v2_needs_buffers, v2_summary,
+                                    &v2_desc_indexed);
+                v2_desc_indexed_stages[num_stages] = v2_desc_indexed;
+                v2_root_size[num_stages] =
+                    u32(v2_root_blob.size() - v2_root_begin[num_stages]);
                 for (const auto& binding : ring) {
                     resolve |= binding.offset == RingPending;
+                    if (binding.index >= V2RootRingBase &&
+                        binding.index < V2RootRingBase + Shader::NUM_USER_DATA_REGS &&
+                        binding.address != RingRootRingOnly) {
+                        ASSERT_MSG(binding.address + binding.size <= v2_root_size[num_stages],
+                                   "v2 root binding %u: %llu+%u past the stage's %u-byte blob",
+                                   binding.index - V2RootRingBase,
+                                   (unsigned long long)binding.address, binding.size,
+                                   v2_root_size[num_stages]);
+                    }
                 }
             } else {
                 untracked_reads_packet = draw_pipe->NextPacket(); // bindings not listed
             }
             ++num_stages;
             size += sizeof(PacketStage) +
-                    AlignPacket(u32(stage->user_data.size() + stage->flattened_ud_buf.size()) *
+                    AlignPacket(u32(stage->UserData().size() +
+                                    (pipeline && pipeline->UsesReady()
+                                         ? 0
+                                         : stage->FlatUserData().size())) *
                                 sizeof(u32)) +
-                    u32(ring.size() * sizeof(RingBinding));
+                    u32(ring.size() * sizeof(RingBinding)) +
+                    AlignPacket(v2_root_size[num_stages - 1]);
         }
     }
     if (cs) {
@@ -897,6 +1352,9 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
                              : PacketKind::Special;
     packet.pipeline = pipeline;
     packet.prepared = used_prepared;
+    packet.ready_inv_epoch = ready_inv_epoch;
+    packet.ready_req_seq = ready_req_seq;
+    packet.ready_index = ready_index != nullptr ? *ready_index : Vulkan::V2Ready::IndexBlock{};
     packet.index_offset = index_offset;
     packet.is_indexed = is_indexed;
     packet.regs_reset = dirty.reset;
@@ -925,20 +1383,28 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
         }
         const auto& ring = rings[stage_index++];
         auto& header = *reinterpret_cast<PacketStage*>(out);
+        const u32 root_begin = v2_root_begin[stage_index - 1];
+        const u32 root_size = v2_root_size[stage_index - 1];
+        const auto user_data = stage->UserData();
+        const auto flat_ud =
+            pipeline && pipeline->UsesReady() ? std::span<const u32>{} : stage->FlatUserData();
         header = {stage,
-                  stage->pgm_base,
-                  static_cast<u32>(stage->user_data.size()),
-                  static_cast<u32>(stage->flattened_ud_buf.size()),
+                  stage->ProgramBase(),
+                  static_cast<u32>(user_data.size()),
+                  static_cast<u32>(flat_ud.size()),
                   static_cast<u32>(ring.size()),
-                  0};
+                  root_size,
+                  v2_desc_indexed_stages[stage_index - 1] ? 1u : 0u};
         out += sizeof(PacketStage);
         std::memcpy(out, ring.data(), ring.size() * sizeof(RingBinding));
         out += ring.size() * sizeof(RingBinding);
-        std::memcpy(out, stage->user_data.data(), stage->user_data.size_bytes());
-        std::memcpy(out + stage->user_data.size_bytes(), stage->flattened_ud_buf.data(),
-                    stage->flattened_ud_buf.size() * sizeof(u32));
-        out += AlignPacket(u32(stage->user_data.size() + stage->flattened_ud_buf.size()) *
-                           sizeof(u32));
+        std::memcpy(out, user_data.data(), user_data.size_bytes());
+        std::memcpy(out + user_data.size_bytes(), flat_ud.data(), flat_ud.size_bytes());
+        out += AlignPacket(u32(user_data.size() + flat_ud.size()) * sizeof(u32));
+        if (root_size != 0) {
+            std::memcpy(out, v2_root_blob.data() + root_begin, root_size);
+            out += AlignPacket(root_size);
+        }
     }
     if (cs) {
         std::memcpy(out, cs, sizeof(Gcn::ComputeProgram));
@@ -1052,14 +1518,18 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
         const auto& stage = *reinterpret_cast<const PacketStage*>(in);
         in += sizeof(PacketStage);
         self.ring_stages[i] = {stage.info, reinterpret_cast<const RingBinding*>(in),
-                               stage.num_ring};
+                               stage.num_ring, nullptr, 0, stage.indexed_by_v2_desc != 0};
         in += stage.num_ring * sizeof(RingBinding);
         const auto* words = reinterpret_cast<const u32*>(in);
         Shader::Info::ud_snapshots[i] = {stage.info, words, stage.ud_size, words + stage.ud_size,
                                          stage.flat_size, stage.pgm_base};
         in += AlignPacket((stage.ud_size + stage.flat_size) * sizeof(u32));
+        self.ring_stages[i].roots = in;
+        self.ring_stages[i].root_size = stage.root_size;
+        in += AlignPacket(stage.root_size);
     }
     Shader::Info::num_ud_snapshots = packet.num_stages;
+    ++Shader::Info::ud_snapshot_epoch;
     self.num_ring_stages = packet.num_stages;
     const Gcn::ComputeProgram* cs = nullptr;
     if (packet.kind == PacketKind::Dispatch || packet.kind == PacketKind::IndirectDispatch) {
@@ -1153,9 +1623,11 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
                                 packet.is_indexed, *indirect);
     } else {
         self.DrawRecord(static_cast<const GraphicsPipeline*>(packet.pipeline), packet.prepared,
-                        packet.is_indexed, packet.index_offset);
+                        packet.is_indexed, packet.index_offset, packet.ready_inv_epoch,
+                        packet.ready_req_seq, &packet.ready_index);
     }
     Shader::Info::num_ud_snapshots = 0;
+    ++Shader::Info::ud_snapshot_epoch;
     self.num_ring_stages = 0;
     self.packet_vsharps = {};
     if (self.constant_ring) {
@@ -1181,10 +1653,33 @@ void Rasterizer::ResolvePacket(void* context, u8* data, u32, u64 number, u32 wor
         in += sizeof(PacketStage);
         auto* bindings = reinterpret_cast<RingBinding*>(in);
         in += stage.num_ring * sizeof(RingBinding);
+        const u8* const words = in;
         in += AlignPacket((stage.ud_size + stage.flat_size) * sizeof(u32));
+        in += AlignPacket(stage.root_size);
         for (u32 j = 0; j < stage.num_ring; ++j) {
             auto& binding = bindings[j];
             if (binding.offset != RingPending) {
+                continue;
+            }
+            if (binding.index == FlatRingIndex) {
+                const u32 bytes = stage.flat_size * u32(sizeof(u32));
+                const u32 size = std::max(stage.flat_size, Shader::NUM_USER_DATA_REGS) *
+                                 u32(sizeof(u32));
+                std::optional<u64> offset = ring.Allocate(size, alignment);
+                if (offset) {
+                    u8* dst = ring.Data(*offset);
+                    if (bytes != 0) {
+                        std::memcpy(dst, words + stage.ud_size * sizeof(u32), bytes);
+                    }
+                    std::memset(dst + bytes, 0, size - bytes);
+                    ring.Flush(*offset, size);
+                    binding.offset = *offset;
+                    binding.ring = 1 + worker;
+                    binding.address = 0;
+                    used_ring = true;
+                } else {
+                    binding.offset = RingNotCopied;
+                }
                 continue;
             }
             const VAddr address = binding.address;
@@ -1233,6 +1728,7 @@ void Rasterizer::PrintPipeStats() {
     if (seconds < 5.0) {
         return;
     }
+    VsharpInPlace::Report();
     const u64 tsc = __rdtsc();
     const double cycles = double(tsc - last_tsc);
     const u64 busy = draw_pipe->busy_cycles.load(std::memory_order_relaxed);

@@ -17,17 +17,13 @@
 
 #include "bbport_toggles.h"
 #include "core/emulator_settings.h"
+#include "memory/chunk_epoch.h"
 #include "memory/page_lock.h"
 #include "memory/page_watch.h"
 
 namespace BbMem {
 
 enum class Side { Cpu, Gpu };
-
-/// Counts every change that marks pages CPU-modified anywhere (bumped before the bits are set,
-/// as a guest write's fault comes before its store): a reading binding found settled at one
-/// value needs no upload check while it holds (BufferCache's binding memo).
-inline std::atomic<u64> cpu_change_epoch{0};
 
 /// The page state of one region.
 class Region {

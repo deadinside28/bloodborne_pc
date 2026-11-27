@@ -77,6 +77,8 @@ const char* OpName(Op op) noexcept {
         BB_IR_OP(Select)
         BB_IR_OP(LaneSelect)
         BB_IR_OP(LaneMask)
+        BB_IR_OP(LaneRegionBegin)
+        BB_IR_OP(LaneRegionEnd)
         BB_IR_OP(Ballot)
         BB_IR_OP(QuadMask)
         BB_IR_OP(Mbcnt)
@@ -117,6 +119,7 @@ const char* OpName(Op op) noexcept {
         BB_IR_OP(Barrier)
         BB_IR_OP(EmitVertex)
         BB_IR_OP(EndPrimitive)
+        BB_IR_OP(Demote)
         BB_IR_OP(Opaque)
         BB_IR_OP(Nop)
 #undef BB_IR_OP

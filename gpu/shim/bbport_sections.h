@@ -49,6 +49,7 @@ enum Id : std::uint32_t {
     V2Resolve,     ///< V2BindTables::Resolve per descriptor
     V2Image,       ///< its sampled image and sampler descriptors
     V2Buffer,      ///< its read-only V# descriptors
+    V2Material,    ///< its material bundle hit path
     // The GPU command thread (stage A), per draw handed over.
     ADraw,         ///< Rasterizer::Draw: the pipeline selection and the hand-over
     APipeline,     ///< PipelineCache::GetGraphicsPipeline
@@ -72,6 +73,7 @@ inline constexpr const char* Names[Count] = {
     "flush",        "motion",      "descriptors",   "kick",
     "EnsureResident", "stream copy", "VRAM path", "layer bind",
     "motion hash", "motion gate", "motion index", "motion prepare",
+    "V2 bind", "V2 flat", "V2 table", "V2 resolve", "V2 image", "V2 buffer", "V2 material",
     "A: draw", "A: pipeline", "A: prepared", "A: post", "A: ring", "A: ring checks",
     "A: ring copy", "A: ring sharp", "A: ring note", "A: decode",
     "A: parse", "A: registers", "A: dispatch",

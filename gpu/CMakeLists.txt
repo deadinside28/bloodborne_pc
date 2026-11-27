@@ -191,6 +191,7 @@ add_own_shader(render/shaders/occlusion_resolve.comp occlusion_resolve_comp)
 add_own_shader(render/shaders/gpu_timestamp.comp gpu_timestamp_comp)
 add_own_shader(render/shaders/indirect_guard.comp indirect_guard_comp)
 add_own_shader(render/shaders/indirect_draw_guard.comp indirect_draw_guard_comp)
+add_own_shader(render/shaders/ready_flat_prep.comp ready_flat_prep_comp)
 add_own_shader(upscale/shaders/depth_resample.frag depth_resample_frag)
 add_own_shader(upscale/shaders/depth_resample.frag depth_stencil_resample_frag HAS_STENCIL=1)
 add_own_shader(upscale/shaders/depth_resample.frag depth_stencil_bits_frag STENCIL_BITS=1)
@@ -199,9 +200,27 @@ foreach(BPP IN ITEMS 8 16 32 64 96 128)
     add_own_shader(textures/shaders/detile.comp detile_micro_${BPP}_comp BITS_PER_PIXEL=${BPP} IS_MACRO_TILED=0)
     add_own_shader(textures/shaders/detile.comp detile_macro_${BPP}_comp BITS_PER_PIXEL=${BPP} IS_MACRO_TILED=1)
 endforeach()
+# The v2 translator's sources: their hash keys the v2 module cache (render/v2_translator_hash.cmake).
+file(GLOB_RECURSE V2_TRANSLATOR_INPUTS CONFIGURE_DEPENDS
+     ${CMAKE_CURRENT_SOURCE_DIR}/shader/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/shader/*.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/render/shader_v2*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/render/shader_v2*.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/render/v2_vsharp_bind.cpp ${CMAKE_CURRENT_SOURCE_DIR}/render/v2_vsharp_bind.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/render/pipeline_compile_v2*.cpp)
+list(SORT V2_TRANSLATOR_INPUTS)
+string(REPLACE ";" "\n" V2_TRANSLATOR_LIST "${V2_TRANSLATOR_INPUTS}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/v2_translator_inputs.txt "${V2_TRANSLATOR_LIST}\n")
+set(V2_TRANSLATOR_HASH_HEADER ${SHADER_INCLUDE}/bbgpu/v2_translator_hash.h)
+add_custom_command(OUTPUT ${V2_TRANSLATOR_HASH_HEADER}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADER_INCLUDE}/bbgpu
+    COMMAND ${CMAKE_COMMAND} -DLIST=${CMAKE_CURRENT_BINARY_DIR}/v2_translator_inputs.txt
+            -DOUT=${V2_TRANSLATOR_HASH_HEADER} -P ${CMAKE_CURRENT_SOURCE_DIR}/render/v2_translator_hash.cmake
+    DEPENDS ${V2_TRANSLATOR_INPUTS} ${CMAKE_CURRENT_SOURCE_DIR}/render/v2_translator_hash.cmake VERBATIM)
+list(APPEND SHADER_HEADERS ${V2_TRANSLATOR_HASH_HEADER})
 add_custom_target(host_shaders DEPENDS ${SHADER_HEADERS})
 
 file(GLOB_RECURSE RECOMPILER CONFIGURE_DEPENDS shader/*.cpp)
+list(FILTER RECOMPILER EXCLUDE REGEX "/shader/v2/ir/interp\\.cpp$")
+list(FILTER RECOMPILER EXCLUDE REGEX "/shader/v2/cfg/verify\\.cpp$")
 # Own utilities (types, logging, paths, locks, containers): common/.
 file(GLOB COMMON CONFIGURE_DEPENDS common/*.cpp common/logging/*.cpp)
 # Own system libraries (Gnm, VideoOut, AvPlayer, event queues, interrupts): platform/.
@@ -221,6 +240,7 @@ file(GLOB CP_SOURCES CONFIGURE_DEPENDS cp/*.cpp memory/*.cpp gcn/*.cpp textures/
 # The translator's rendering pieces (labels, timestamps, occlusion, draw preparation, profiling,
 # frame capture, prompts): render/. Temporal upscaling, motion vectors, scene resolution: upscale/.
 file(GLOB RENDER_SOURCES CONFIGURE_DEPENDS render/*.cpp)
+file(GLOB RESOURCES_SOURCES CONFIGURE_DEPENDS resources/*.cpp)
 file(GLOB UPSCALE_SOURCES CONFIGURE_DEPENDS upscale/*.cpp upscale/fsr411/*.cpp)
 # Windows: linked into bb-probe.exe (a DLL cannot leave the runtime's symbols to the executable
 # that loads it, as -Wl,--allow-shlib-undefined does on Linux).
@@ -230,7 +250,7 @@ else()
     set(BBGPU_LIBRARY_TYPE SHARED)
 endif()
 add_library(bbgpu ${BBGPU_LIBRARY_TYPE} ${RECOMPILER} ${COMMON} ${PLATFORM_SOURCES} ${SHIM_SOURCES} ${LAYER_SOURCES} ${GAME_SOURCES} ${CP_SOURCES}
-    ${RENDER_SOURCES} ${UPSCALE_SOURCES})
+    ${RENDER_SOURCES} ${RESOURCES_SOURCES} ${UPSCALE_SOURCES})
 add_dependencies(bbgpu host_shaders)
 # In-game settings menu: Dear ImGui (third_party/imgui, MIT) with its Vulkan backend, and an
 # embedded Cyrillic font (third_party/fonts).
@@ -467,3 +487,34 @@ if (SPIRV_TOOLS_FOUND)
     target_link_libraries(spirv-check PRIVATE PkgConfig::SPIRV_TOOLS)
     target_compile_definitions(spirv-check PRIVATE BB_HAVE_SPIRV_TOOLS=1)
 endif()
+
+add_executable(pipeline-gpl-test EXCLUDE_FROM_ALL ../tests/test_pipeline_gpl.cpp
+    ../tests/test_gpu_runtime_stubs.cpp)
+target_compile_options(pipeline-gpl-test PRIVATE -UNDEBUG -Wall -Wextra -Werror
+    -Wno-class-memaccess -Wno-reorder)
+set_source_files_properties(../tests/test_pipeline_gpl.cpp PROPERTIES
+    COMPILE_OPTIONS "-fvisibility=hidden;-fvisibility-inlines-hidden")
+target_include_directories(pipeline-gpl-test PRIVATE .. . shim)
+target_link_libraries(pipeline-gpl-test PRIVATE bbgpu)
+
+add_executable(v2-stage-synth-test EXCLUDE_FROM_ALL ../tests/test_v2_stage_synth.cpp
+    ../tests/test_gpu_runtime_stubs.cpp)
+target_compile_options(v2-stage-synth-test PRIVATE -UNDEBUG -Wall -Wextra -Werror
+    -Wno-class-memaccess -Wno-reorder -Wno-unused-parameter)
+target_include_directories(v2-stage-synth-test PRIVATE . shim ${SHADER_INCLUDE}
+    third_party/gcn/include)
+target_link_libraries(v2-stage-synth-test PRIVATE bbgpu)
+if (SPIRV_TOOLS_FOUND)
+    target_link_libraries(v2-stage-synth-test PRIVATE PkgConfig::SPIRV_TOOLS)
+    target_compile_definitions(v2-stage-synth-test PRIVATE BB_HAVE_SPIRV_TOOLS=1)
+endif()
+
+add_executable(shader-scanner-test EXCLUDE_FROM_ALL ../tests/test_shader_scanner.cpp
+    ../tests/test_gpu_runtime_stubs.cpp)
+target_compile_options(shader-scanner-test PRIVATE -UNDEBUG -Wall -Wextra -Werror
+    -Wno-class-memaccess -Wno-reorder -Wno-unused-parameter)
+set_source_files_properties(../tests/test_shader_scanner.cpp PROPERTIES
+    COMPILE_OPTIONS "-fvisibility=hidden;-fvisibility-inlines-hidden")
+target_include_directories(shader-scanner-test PRIVATE .. . shim ${SHADER_INCLUDE}
+    third_party/gcn/include)
+target_link_libraries(shader-scanner-test PRIVATE bbgpu)

@@ -161,6 +161,18 @@ public:
     std::uint64_t ValidVersion() const {
         return valid_version.load(std::memory_order_acquire);
     }
+    std::uint64_t SourceVersion() const {
+        return 1;
+    }
+    bool IsRangeBackedForPageTable(std::uint64_t va, std::uint64_t size) const {
+        bool all_backed = true;
+        ForEachInPlace(va, size, [&](const Span& s) {
+            if (!s.source) {
+                all_backed = false;
+            }
+        });
+        return all_backed;
+    }
 
     /// Calls f(Span) for each piece of [va, va + size): pieces in place carry their source,
     /// the rest a null source (not GPU-visible game memory). In address order.

@@ -1,0 +1,775 @@
+#version 450
+// SPDX-FileCopyrightText: Copyright 2026 bbport contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+// BB_V2_GPU_FLAT_PREP: build one Ready draw's row from the pipeline plan, the draw's input
+// record and the Set 2 page/image/sampler tables. The row is ReadyGpuDrawRow (single stage) or
+// ReadyGpuMultiDrawRow (BB_V2_READY_GEOM_TESS): flat roots and V# slots first, then user data and
+// packed T#/S# indices. Every byte layout mirrors gpu/shader/abi_v2/ready_gpu_prep.h; the
+// constants below name the byte offsets in words so a change there breaks the visible assert in
+// that header instead of silently moving a field.
+//
+// The hash walk repeats ReadyHashTSharp/ReadyHashSSharp and the Set 2 entry compare exactly:
+// h = 0x811C9DC5; per word: h ^= w; h *= 0x9E3779B1; h ^= h >> 16; then the plan's spec key.
+// A bucket entry matches on all sharp words, spec key, entry epoch and ReadyEntryValid.
+
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+layout(local_size_x = 64) in;
+
+layout(set = 2, binding = 0) readonly buffer PageTable { uint64_t entries[]; } page_table;
+layout(set = 2, binding = 1) readonly buffer ImageTable { uint words[]; } image_table;
+layout(set = 2, binding = 2) readonly buffer SamplerTable { uint words[]; } sampler_table;
+layout(set = 2, binding = 4) buffer PrepControl { uint words[]; } prep_control;
+
+layout(push_constant) uniform Push {
+    uvec2 input_bda;
+    uvec2 plan_bda;
+    uvec2 rows_bda;
+    uint num_draws;
+    uint first_input;
+    // BB_GAME_VK_DIRECT_PREDISPATCH_COMPACT: a packed list of slot indices (0: use first_input).
+    uvec2 slot_list_bda;
+} pc;
+
+layout(buffer_reference, std430, buffer_reference_align = 64) buffer InputRef { uint words[96]; };
+layout(buffer_reference, std430, buffer_reference_align = 64) buffer PlanRef { uint words[6144]; };
+layout(buffer_reference, std430, buffer_reference_align = 64) buffer RowRef { uint words[]; };
+layout(buffer_reference, std430, buffer_reference_align = 64) buffer CeOverrideRef { uint words[16]; };
+// Guest words are arbitrary 4-byte addresses: a 64-byte aligned reference here would claim an
+// alignment the page-table reader does not hold.
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer WordRef { uint words[]; };
+
+const uint InputStride = 384u;
+const uint PlanStride = 24576u;
+
+// ReadyGpuPrepInput words.
+const uint InPlanId = 0u;
+const uint InFlags = 1u;
+const uint InEpoch = 2u;
+const uint InMasks = 3u;
+const uint InPageShift = 4u;
+const uint InRowId = 5u;
+const uint InMotionParam = 7u;
+const uint InVsUd = 8u;
+const uint InPsUd = 24u;
+const uint InAuxUd = 40u;
+const uint InVerifyLo = 88u;
+const uint InVerifyHi = 89u;
+const uint InCeOverrideLo = 90u;
+const uint InCeOverrideHi = 91u;
+const uint InVerifyFlag = 1u;
+
+// ReadyGpuPrepPlan words.
+const uint PlanFlags = 1u;
+const uint PlanRowStride = 2u;
+const uint PlanStageMask = 3u;
+const uint PlanStages = 4u;
+const uint PlanMultistage = 1u;
+const uint PlanTypedHw = 2u;
+const uint PlanNestedSrt = 4u;
+// ReadyGpuPrepPull follows the five 2868-byte stage slices: 16 + 5 * 2868 = 14356.
+const uint PlanPull = 3589u;
+const uint PlanPullCount = 0u;
+const uint PlanPullStage = 1u;
+const uint PlanPullAttr = 2u;
+const uint PlanPullAttrStride = 2u; // sgpr_base, dword_offset
+const uint MaxPulled = 8u;
+// ReadyGpuPrepPlan::ext follows pull (14356 + 72 = 14428 = 3607 words).
+const uint PlanExt = 3607u;
+const uint PlanExtStride = 530u;
+const uint ExtVSharpExtCount = 0u;
+const uint ExtNestedSrtCount = 1u;
+const uint ExtVSharpExt = 2u;
+const uint ExtNestedSrt = 218u;
+const uint ExtNestedSrtStride = 3u;
+const uint ExtVSharpNested = 242u;
+const uint ExtImageNested = 386u;
+const uint ExtSamplerNested = 458u;
+const uint ExtNestedDescStride = 9u;
+// BB_V2_READY_TYPED_HW: the contiguous prefix one V# or pulled attribute resolves.
+const uint TypedHwPrefixBytes = 1u << 20;
+
+// ReadyGpuPrepStage words, relative to the stage's first word (stride 717 words).
+const uint StRootMask = 0u;
+const uint StAuxSlot = 1u;
+const uint StRootBytes = 2u;
+const uint StVSharpCount = 18u;
+const uint StVSharp = 19u;
+const uint StVSharpStride = 27u;
+const uint StImageCount = 235u;
+const uint StImages = 236u;
+const uint StSamplerCount = 476u;
+const uint StSamplers = 477u;
+const uint StIndexStride = 30u;
+const uint StageStride = 717u;
+
+// ReadyGpuPrepResolve words, relative to the resolve's first word (stride 26 words):
+// dwords, table_mask, source[8], immediate[8], table_offset[8].
+const uint RsDwords = 0u;
+const uint RsTableMask = 1u;
+const uint RsSource = 2u;
+const uint RsImmediate = 10u;
+const uint RsTableOffset = 18u;
+
+// ReadyGpuPrepIndexSlot words: ordinal, spec_key, flags, pad, resolve.
+const uint IsOrdinal = 0u;
+const uint IsSpecKey = 1u;
+const uint IsFlags = 2u;
+const uint IsResolve = 4u;
+
+// Row words. The single-stage row is 176 words; the multistage row is 464 words, with the three
+// 96-word aux blocks at 128, 224 and 320.
+const uint RowVsRoot = 0u;
+const uint RowPsRoot = 32u;
+const uint RowVsVSharp = 64u;
+const uint RowPsVSharp = 96u;
+const uint RowMainWords = 128u;
+const uint RowAux = 128u;
+const uint RowAuxStride = 96u;
+const uint RowAuxRoot = 16u;
+const uint RowAuxVSharp = 48u;
+const uint RowAuxImage = 80u;
+const uint RowAuxSampler = 84u;
+const uint RowMultiVsUd = 416u;
+const uint RowMultiPsUd = 432u;
+const uint RowMultiImage = 448u;
+const uint RowMultiSampler = 456u;
+const uint RowSingleVsUd = 128u;
+const uint RowSinglePsUd = 144u;
+const uint RowSingleImage = 160u;
+const uint RowSingleSampler = 168u;
+// BB_V2_READY_TYPED_HW: the pulled attribute array follows ReadyGpuDrawRow (704 B) and
+// ReadyGpuMultiDrawRow (1856 B); one entry is eight words.
+const uint RowSinglePull = 176u;
+const uint RowMultiPull = 464u;
+const uint PullAttrWords = 8u;
+const uint RowSingleMotionParam = 240u;
+const uint RowMultiMotionParam = 528u;
+// BB_V2_READY_NESTED_SRT: ReadyFlatExtArgs follows ReadyGpuDrawRow (1024 B) / ReadyGpuMultiDrawRow (2176 B).
+const uint RowSingleExt = 256u;
+const uint RowMultiExt = 544u;
+const uint RowExtVsVSharp = 0u;
+const uint RowExtPsVSharp = 32u;
+const uint RowExtVsNested = 64u;
+const uint RowExtPsNested = 80u;
+
+const uint AuxSlotNone = 0xFFFFFFFFu;
+const uint NoIndex = 0xFFFFu;
+const uint ReadyEntryValid = 1u;
+const uint ImageEntryDwords = 12u;
+const uint SamplerEntryDwords = 8u;
+const uint TableWays = 8u;
+
+const uint64_t PageTableBase = 0x800000000ul;
+const uint64_t PageTableSpan = 0x1000000000ul;
+const uint64_t MaxResolveBytes = 64ul << 20; // continuity is checked up to the CPU layer's limit
+const uint MaxResolvePages = 16384u;         // and at most 16384 page-table entries
+
+uint64_t PackUvec2(uvec2 value) {
+    return uint64_t(value.x) | (uint64_t(value.y) << 32);
+}
+
+// The device address of [address, address + size) when every page-table entry it covers is
+// present and contiguous (one source holds the range whole). Zero keeps the graphics module's
+// page-table reader for that root/V#, exactly like a CPU row it could not resolve.
+uint64_t ResolveRange(uint64_t address, uint64_t size, uint page_shift) {
+    if (address == 0 || size == 0 || size > MaxResolveBytes) {
+        return 0;
+    }
+    if (page_shift < 12u || page_shift >= 36u) {
+        return 0;
+    }
+    // Overflow-safe end check: `address + size` wraps for an address near UINT64_MAX, and the
+    // truncated page index below would then read the table out of bounds.
+    if (address < PageTableBase || address >= PageTableBase + PageTableSpan ||
+        size > PageTableBase + PageTableSpan - address) {
+        return 0;
+    }
+    const uint64_t page_size = uint64_t(1) << page_shift;
+    const uint64_t first = (address - PageTableBase) >> page_shift;
+    const uint64_t last = (address + size - 1 - PageTableBase) >> page_shift;
+    if (last - first + 1 > uint64_t(MaxResolvePages)) {
+        return 0;
+    }
+    if (first >= (PageTableSpan >> page_shift)) {
+        return 0;
+    }
+    const uint64_t base = page_table.entries[uint(first)];
+    if (base == 0) {
+        return 0;
+    }
+    for (uint64_t page = first + 1; page <= last; ++page) {
+        if (page_table.entries[uint(page)] != base + uint64_t(page - first) * page_size) {
+            return 0;
+        }
+    }
+    return base + (address & (page_size - 1));
+}
+
+// A guest word through the page table; `mapped` says whether the page is present. The
+// descriptor walk treats an unmapped word as an invalid descriptor, like the CPU's Resolve
+// returning false. The page size is the profile's sparse page shift, not a 64 KiB constant.
+uint GuestWord(uint64_t address, uint page_shift, out bool mapped) {
+    mapped = false;
+    if ((address & 3ul) != 0ul || page_shift < 12u || page_shift >= 36u) {
+        return 0; // WordRef claims 4-byte alignment; a garbage table pointer may not hold it
+    }
+    if (address == 0 || address < PageTableBase ||
+        address >= PageTableBase + PageTableSpan) {
+        return 0;
+    }
+    const uint64_t page_size = uint64_t(1) << page_shift;
+    const uint64_t relative = address - PageTableBase;
+    const uint64_t base = page_table.entries[uint(relative >> page_shift)];
+    if (base == 0) {
+        return 0;
+    }
+    mapped = true;
+    const uint64_t device = base + (relative & (page_size - 1));
+    WordRef ref = WordRef(device);
+    return ref.words[0];
+}
+
+uint64_t LookupCeOverride(uint64_t ce_bda, uint stage, uint root);
+
+// `out` is load-bearing: a GLSL array parameter without it is an `in` copy, so every
+// resolved word stayed in the callee and the callers hashed/published zeros.
+bool ResolveDescriptor(PlanRef plan, uint resolve_word, uint ud[16], uint page_shift,
+                       uint64_t ce_bda, uint stage, uint nested_word, out uint words[8]) {
+    const uint dwords = plan.words[resolve_word + RsDwords];
+    const uint mask = plan.words[resolve_word + RsTableMask];
+    const uint nested_mask = nested_word != 0u ? plan.words[nested_word] : 0u;
+    for (uint i = 0u; i < 8u; ++i) {
+        words[i] = 0u;
+    }
+    for (uint i = 0u; i < dwords && i < 8u; ++i) {
+        if ((mask & (1u << i)) != 0u) {
+            const uint root = plan.words[resolve_word + RsSource + i];
+            if (root >= 15u) {
+                return false; // FlatNone (0xFFFFFFFF) must not wrap past this check
+            }
+            uint64_t root_ce_bda = 0ul;
+            if (ce_bda != 0ul) {
+                root_ce_bda = LookupCeOverride(ce_bda, stage, root);
+            }
+            if ((nested_mask & (1u << i)) != 0u) {
+                const uint ptr_off = plan.words[nested_word + 1u + i];
+                uint64_t srt2 = 0ul;
+                if (root_ce_bda != 0ul) {
+                    const uint64_t snap_ptr = root_ce_bda + uint64_t(ptr_off);
+                    if ((snap_ptr & 3ul) != 0ul) {
+                        return false;
+                    }
+                    WordRef pref = WordRef(snap_ptr);
+                    srt2 = (uint64_t(pref.words[0]) |
+                            (uint64_t(pref.words[1] & 0xFFFFu) << 32)) & 0xFFFFFFFFFFFFul;
+                } else {
+                    const uint64_t srt1 = (uint64_t(ud[root]) |
+                                           (uint64_t(ud[root + 1u] & 0xFFFFu) << 32)) & 0xFFFFFFFFFFFFul;
+                    bool m0 = false;
+                    bool m1 = false;
+                    const uint lo = GuestWord((srt1 + uint64_t(ptr_off)) & 0xFFFFFFFFFFFFul, page_shift, m0);
+                    const uint hi = GuestWord((srt1 + uint64_t(ptr_off) + 4ul) & 0xFFFFFFFFFFFFul, page_shift, m1);
+                    if (!m0 || !m1) {
+                        return false;
+                    }
+                    srt2 = (uint64_t(lo) | (uint64_t(hi & 0xFFFFu) << 32)) & 0xFFFFFFFFFFFFul;
+                }
+                bool mapped = false;
+                const uint64_t address = (srt2 + uint64_t(plan.words[resolve_word + RsTableOffset + i])) & 0xFFFFFFFFFFFFul;
+                words[i] = GuestWord(address, page_shift, mapped);
+                if (!mapped) {
+                    return false;
+                }
+            } else if (root_ce_bda != 0ul) {
+                const uint64_t snap_addr =
+                    root_ce_bda + uint64_t(plan.words[resolve_word + RsTableOffset + i]);
+                if ((snap_addr & 3ul) != 0ul) {
+                    return false;
+                }
+                WordRef ref = WordRef(snap_addr);
+                words[i] = ref.words[0];
+            } else {
+                const uint64_t table = (uint64_t(ud[root]) |
+                                        (uint64_t(ud[root + 1u] & 0xFFFFu) << 32)) & 0xFFFFFFFFFFFFul;
+                bool mapped = false;
+                const uint64_t address = (table + uint64_t(plan.words[resolve_word + RsTableOffset + i])) & 0xFFFFFFFFFFFFul;
+                words[i] = GuestWord(address, page_shift, mapped);
+                if (!mapped) {
+                    return false;
+                }
+            }
+        } else {
+            const uint source = plan.words[resolve_word + RsSource + i];
+            if (source == 0xFFFFFFFFu) {
+                words[i] = plan.words[resolve_word + RsImmediate + i];
+            } else if (source < 16u) {
+                words[i] = ud[source];
+            } else {
+                return false; // the CPU's Resolve cannot read this word either
+            }
+        }
+    }
+    return true;
+}
+
+uint HashStep(uint h, uint word) {
+    h ^= word;
+    h *= 0x9E3779B1u;
+    h ^= h >> 16;
+    return h;
+}
+
+uint LookupEntry(uint is_sampler, uint word_count, uint spec_key, uint words[8], uint epoch,
+                 uint masks) {
+    uint h = 0x811C9DC5u;
+    for (uint i = 0u; i < word_count; ++i) {
+        h = HashStep(h, words[i]);
+    }
+    h = HashStep(h, spec_key);
+    const uint mask = is_sampler != 0u ? (masks >> 16) : (masks & 0xFFFFu);
+    const uint bucket = h & mask;
+    const uint entry_dwords = is_sampler != 0u ? SamplerEntryDwords : ImageEntryDwords;
+    const uint base = bucket * TableWays * entry_dwords;
+    for (uint way = 0u; way < TableWays; ++way) {
+        const uint at = base + way * entry_dwords;
+        const uint entry_spec = is_sampler != 0u ? sampler_table.words[at + word_count]
+                                              : image_table.words[at + word_count];
+        const uint flags = is_sampler != 0u ? sampler_table.words[at + word_count + 2u]
+                                         : image_table.words[at + word_count + 2u];
+        const uint entry_epoch = is_sampler != 0u ? sampler_table.words[at + word_count + 3u]
+                                               : image_table.words[at + word_count + 3u];
+        if ((flags & ReadyEntryValid) == 0u || entry_spec != spec_key || entry_epoch != epoch) {
+            continue;
+        }
+        bool same = true;
+        for (uint i = 0u; i < word_count; ++i) {
+            const uint value = is_sampler != 0u ? sampler_table.words[at + i] : image_table.words[at + i];
+            same = same && value == words[i];
+        }
+        if (same) {
+            return is_sampler != 0u ? sampler_table.words[at + word_count + 1u]
+                                 : image_table.words[at + word_count + 1u];
+        }
+    }
+    return NoIndex;
+}
+
+void ClearWords(RowRef row, uint base, uint count) {
+    for (uint i = 0u; i < count; ++i) {
+        row.words[base + i] = 0u;
+    }
+}
+
+uint64_t LookupCeOverride(uint64_t ce_bda, uint stage, uint root) {
+    CeOverrideRef ov = CeOverrideRef(ce_bda);
+    const uint count = min(ov.words[0], 6u);
+    const uint target = (stage << 4) | root;
+    for (uint k = 0u; k < count; ++k) {
+        const uint word = ov.words[2u + (k >> 2)];
+        const uint key = (word >> ((k & 3u) * 8u)) & 0xFFu;
+        if (key == target) {
+            return uint64_t(ov.words[4u + k * 2u]) |
+                   (uint64_t(ov.words[4u + k * 2u + 1u]) << 32);
+        }
+    }
+    return 0ul;
+}
+
+void Main() {
+    const uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pc.num_draws) {
+        return;
+    }
+    // A packed slot list bridges the gaps a coalesced wave leaves between its runs: invocation
+    // `gid` builds the row of the slot the host wrote at that index instead of first_input+gid.
+    const uint64_t slot_list_bda = PackUvec2(pc.slot_list_bda);
+    const uint slot = slot_list_bda != 0ul ? WordRef(slot_list_bda).words[gid]
+                                           : (pc.first_input + gid);
+    InputRef in_rec = InputRef(PackUvec2(pc.input_bda) + uint64_t(slot) * InputStride);
+    const uint plan_id = in_rec.words[InPlanId];
+    const uint in_flags = in_rec.words[InFlags];
+    const uint epoch = in_rec.words[InEpoch];
+    const uint masks = in_rec.words[InMasks];
+    const uint page_shift = in_rec.words[InPageShift];
+    const uint row_id = in_rec.words[InRowId];
+    const uint64_t ce_bda = uint64_t(in_rec.words[InCeOverrideLo]) |
+                            (uint64_t(in_rec.words[InCeOverrideHi]) << 32);
+    PlanRef plan = PlanRef(PackUvec2(pc.plan_bda) + uint64_t(plan_id) * PlanStride);
+    const uint flags = plan.words[PlanFlags];
+    const uint stage_mask = plan.words[PlanStageMask];
+    const uint row_stride = plan.words[PlanRowStride];
+    const bool multistage = (flags & PlanMultistage) != 0u;
+    const bool typed_hw = (flags & PlanTypedHw) != 0u;
+    const bool nested_srt = (flags & PlanNestedSrt) != 0u;
+    const uint64_t row_bda = PackUvec2(pc.rows_bda) + uint64_t(row_id) * uint64_t(row_stride);
+    RowRef row = RowRef(row_bda);
+
+    // Clear the whole row: a stage the plan does not cover leaves zeros there, the graphics
+    // module treats a zero root/V# as "page-table reader", and the verify comparison sees the
+    // same zero bytes the CPU reference row was memset with.
+    ClearWords(row, 0u, row_stride / 4u);
+    if (multistage) {
+        // Every aux block's index halves start at ReadyNoIndex, present stage or not: the CPU
+        // reference fills all three from AuxIndexBlock's 0xFFFFFFFF defaults.
+        for (uint a = 0u; a < 3u; ++a) {
+            const uint aux_word = RowAux + a * RowAuxStride;
+            for (uint i = 0u; i < 4u; ++i) {
+                row.words[aux_word + RowAuxImage + i] = 0xFFFFFFFFu;
+                row.words[aux_word + RowAuxSampler + i] = 0xFFFFFFFFu;
+            }
+        }
+    }
+    const uint main_image = multistage ? RowMultiImage : RowSingleImage;
+    const uint main_sampler = multistage ? RowMultiSampler : RowSingleSampler;
+    for (uint i = 0u; i < 8u; ++i) {
+        row.words[main_image + i] = 0xFFFFFFFFu;
+        row.words[main_sampler + i] = 0xFFFFFFFFu;
+    }
+
+    for (uint stage = 0u; stage < 5u; ++stage) {
+        if ((stage_mask & (1u << stage)) == 0u) {
+            continue;
+        }
+        const uint stage_word = PlanStages + stage * StageStride;
+        const uint aux_slot = plan.words[stage_word + StAuxSlot];
+        const bool aux = aux_slot != AuxSlotNone;
+        if (aux && aux_slot >= 3u) {
+            continue; // the plan only has the three HS/DS/GS aux blocks
+        }
+        uint ud[16];
+        if (aux) {
+            for (uint i = 0u; i < 16u; ++i) {
+                ud[i] = in_rec.words[InAuxUd + aux_slot * 16u + i];
+            }
+        } else {
+            const bool vertex = stage == 3u; // Shader::SwStage::Vertex
+            for (uint i = 0u; i < 16u; ++i) {
+                ud[i] = in_rec.words[(vertex ? InVsUd : InPsUd) + i];
+            }
+        }
+        uint ud_base = 0u;
+        uint root_base = 0u;
+        uint vsharp_base = 0u;
+        uint image_base = 0u;
+        uint sampler_base = 0u;
+        uint image_entry_base = 0u;
+        if (aux) {
+            const uint aux_word = RowAux + aux_slot * RowAuxStride;
+            ud_base = aux_word;
+            root_base = aux_word + RowAuxRoot;
+            vsharp_base = aux_word + RowAuxVSharp;
+            image_base = aux_word + RowAuxImage;
+            sampler_base = aux_word + RowAuxSampler;
+            for (uint i = 0u; i < 4u; ++i) {
+                row.words[image_base + i] = 0xFFFFFFFFu;
+                row.words[sampler_base + i] = 0xFFFFFFFFu;
+            }
+        } else {
+            const bool vertex = stage == 3u;
+            ud_base = multistage ? (vertex ? RowMultiVsUd : RowMultiPsUd)
+                                 : (vertex ? RowSingleVsUd : RowSinglePsUd);
+            root_base = vertex ? RowVsRoot : RowPsRoot;
+            vsharp_base = vertex ? RowVsVSharp : RowPsVSharp;
+            image_entry_base = vertex ? 8u : 0u;
+        }
+        for (uint i = 0u; i < 16u; ++i) {
+            row.words[ud_base + i] = ud[i];
+        }
+
+        const uint root_mask = plan.words[stage_word + StRootMask];
+        for (uint r = 0u; r < 16u; ++r) {
+            if ((root_mask & (1u << r)) == 0u) {
+                continue;
+            }
+            const uint bytes = plan.words[stage_word + StRootBytes + r];
+            if (bytes == 0u || r + 1u >= 16u) {
+                continue;
+            }
+            const uint64_t address = (uint64_t(ud[r]) |
+                                      (uint64_t(ud[r + 1u] & 0xFFFFu) << 32)) & 0xFFFFFFFFFFFFul;
+            uint64_t bda = 0ul;
+            if (ce_bda != 0ul) {
+                bda = LookupCeOverride(ce_bda, stage, r);
+            }
+            if (bda == 0ul) {
+                bda = ResolveRange(address, uint64_t(bytes), page_shift);
+            }
+            row.words[root_base + r * 2u] = uint(bda & 0xFFFFFFFFul);
+            row.words[root_base + r * 2u + 1u] = uint(bda >> 32);
+        }
+
+        const uint ext_idx = stage == 3u ? 0u : (stage == 0u ? 1u : 2u);
+        const uint ext_word = (nested_srt && ext_idx < 2u) ? (PlanExt + ext_idx * PlanExtStride) : 0u;
+        const uint vsharp_count = plan.words[stage_word + StVSharpCount];
+        for (uint v = 0u; v < vsharp_count && v < 8u; ++v) {
+            const uint vsharp_word = stage_word + StVSharp + v * StVSharpStride;
+            const uint slot_index = plan.words[vsharp_word];
+            if (slot_index >= 8u) {
+                continue; // the CPU's FillVSharp skips a slot past the eight dense ones
+            }
+            const uint nested_word =
+                ext_word != 0u ? (ext_word + ExtVSharpNested + slot_index * ExtNestedDescStride) : 0u;
+            uint words[8];
+            if (!ResolveDescriptor(plan, vsharp_word + 1u, ud, page_shift, ce_bda, stage, nested_word, words)) {
+                continue;
+            }
+            const uint stride = (words[1] >> 16) & 0x3FFFu;
+            const uint records = words[2];
+            const uint size = stride == 0u ? records : stride * records;
+            if (size == 0u) {
+                continue;
+            }
+            // BB_V2_READY_TYPED_HW: a large V# resolves its first contiguous prefix instead of
+            // nothing; elements past it keep the page-table reader. The page walk is bounded.
+            const uint span = typed_hw ? min(size, TypedHwPrefixBytes) : size;
+            const uint resolved_dwords = min(span >> 2, 0xFFFFFFu);
+            if (resolved_dwords == 0u) {
+                continue;
+            }
+            const uint64_t address = (uint64_t(words[0]) |
+                                      (uint64_t(words[1] & 0xFFu) << 32)) & 0xFFFFFFFFFFFFul;
+            const uint64_t bda = ResolveRange(address, uint64_t(span), page_shift);
+            if (bda == 0) {
+                continue;
+            }
+            const uint at = vsharp_base + slot_index * 4u;
+            row.words[at] = uint(bda & 0xFFFFFFFFul);
+            row.words[at + 1u] = uint(bda >> 32);
+            row.words[at + 2u] = words[0];
+            row.words[at + 3u] = (words[1] & 0xFFu) | (resolved_dwords << 8);
+        }
+
+        if (ext_word != 0u) {
+            const uint ext_row_base = multistage ? RowMultiExt : RowSingleExt;
+            const uint ext_vsharp_base = ext_row_base + (stage == 3u ? RowExtVsVSharp : RowExtPsVSharp);
+            const uint vsharp_ext_count = plan.words[ext_word + ExtVSharpExtCount];
+            for (uint v = 0u; v < vsharp_ext_count && v < 8u; ++v) {
+                const uint vsharp_word = ext_word + ExtVSharpExt + v * StVSharpStride;
+                const uint slot_index = plan.words[vsharp_word];
+                if (slot_index < 8u || slot_index >= 16u) {
+                    continue;
+                }
+                const uint nested_word = ext_word + ExtVSharpNested + slot_index * ExtNestedDescStride;
+                uint words[8];
+                if (!ResolveDescriptor(plan, vsharp_word + 1u, ud, page_shift, ce_bda, stage, nested_word, words)) {
+                    continue;
+                }
+                const uint stride = (words[1] >> 16) & 0x3FFFu;
+                const uint records = words[2];
+                const uint size = stride == 0u ? records : stride * records;
+                if (size == 0u) {
+                    continue;
+                }
+                const uint span = typed_hw ? min(size, TypedHwPrefixBytes) : size;
+                const uint resolved_dwords = min(span >> 2, 0xFFFFFFu);
+                if (resolved_dwords == 0u) {
+                    continue;
+                }
+                const uint64_t address = (uint64_t(words[0]) |
+                                          (uint64_t(words[1] & 0xFFu) << 32)) & 0xFFFFFFFFFFFFul;
+                const uint64_t bda = ResolveRange(address, uint64_t(span), page_shift);
+                if (bda == 0) {
+                    continue;
+                }
+                const uint at = ext_vsharp_base + (slot_index - 8u) * 4u;
+                row.words[at] = uint(bda & 0xFFFFFFFFul);
+                row.words[at + 1u] = uint(bda >> 32);
+                row.words[at + 2u] = words[0];
+                row.words[at + 3u] = (words[1] & 0xFFu) | (resolved_dwords << 8);
+            }
+            const uint ext_nested_base = ext_row_base + (stage == 3u ? RowExtVsNested : RowExtPsNested);
+            const uint nested_count = plan.words[ext_word + ExtNestedSrtCount];
+            for (uint n = 0u; n < nested_count && n < 8u; ++n) {
+                const uint ns_word = ext_word + ExtNestedSrt + n * ExtNestedSrtStride;
+                const uint root = plan.words[ns_word];
+                const uint ptr_off = plan.words[ns_word + 1u];
+                const uint bytes = plan.words[ns_word + 2u];
+                if (root >= 15u || bytes == 0u) {
+                    continue;
+                }
+                uint64_t root_ce_bda = 0ul;
+                if (ce_bda != 0ul) {
+                    root_ce_bda = LookupCeOverride(ce_bda, stage, root);
+                }
+                uint64_t srt2 = 0ul;
+                if (root_ce_bda != 0ul) {
+                    const uint64_t snap_ptr = root_ce_bda + uint64_t(ptr_off);
+                    if ((snap_ptr & 3ul) != 0ul) {
+                        continue;
+                    }
+                    WordRef pref = WordRef(snap_ptr);
+                    srt2 = (uint64_t(pref.words[0]) |
+                            (uint64_t(pref.words[1] & 0xFFFFu) << 32)) & 0xFFFFFFFFFFFFul;
+                } else {
+                    const uint64_t srt1 = (uint64_t(ud[root]) |
+                                           (uint64_t(ud[root + 1u] & 0xFFFFu) << 32)) & 0xFFFFFFFFFFFFul;
+                    if (srt1 == 0ul) {
+                        continue;
+                    }
+                    bool m0 = false;
+                    bool m1 = false;
+                    const uint lo = GuestWord((srt1 + uint64_t(ptr_off)) & 0xFFFFFFFFFFFFul, page_shift, m0);
+                    const uint hi = GuestWord((srt1 + uint64_t(ptr_off) + 4ul) & 0xFFFFFFFFFFFFul, page_shift, m1);
+                    if (!m0 || !m1) {
+                        continue;
+                    }
+                    srt2 = (uint64_t(lo) | (uint64_t(hi & 0xFFFFu) << 32)) & 0xFFFFFFFFFFFFul;
+                }
+                const uint64_t bda = ResolveRange(srt2, uint64_t(bytes), page_shift);
+                if (bda != 0ul) {
+                    row.words[ext_nested_base + n * 2u] = uint(bda & 0xFFFFFFFFul);
+                    row.words[ext_nested_base + n * 2u + 1u] = uint(bda >> 32);
+                }
+            }
+        }
+
+        const uint image_count = plan.words[stage_word + StImageCount];
+        for (uint img = 0u; img < image_count && img < 8u; ++img) {
+            const uint entry_word = stage_word + StImages + img * StIndexStride;
+            const uint ordinal = plan.words[entry_word + IsOrdinal];
+            if (ordinal >= 8u) {
+                continue;
+            }
+            const uint nested_word =
+                ext_word != 0u ? (ext_word + ExtImageNested + ordinal * ExtNestedDescStride) : 0u;
+            uint words[8];
+            if (!ResolveDescriptor(plan, entry_word + IsResolve, ud, page_shift, ce_bda, stage, nested_word, words)) {
+                continue;
+            }
+            const uint index = LookupEntry(0u, 8u, plan.words[entry_word + IsSpecKey], words,
+                                           epoch, masks);
+            const uint entry = aux ? ordinal : image_entry_base + ordinal;
+            const uint word = entry / 2u;
+            const uint shift = (entry % 2u) * 16u;
+            const uint at = aux ? image_base + word : main_image + word;
+            row.words[at] = (row.words[at] & ~(0xFFFFu << shift)) | ((index & 0xFFFFu) << shift);
+        }
+        const uint sampler_count = plan.words[stage_word + StSamplerCount];
+        for (uint smp = 0u; smp < sampler_count && smp < 8u; ++smp) {
+            const uint entry_word = stage_word + StSamplers + smp * StIndexStride;
+            const uint ordinal = plan.words[entry_word + IsOrdinal];
+            if (ordinal >= 8u) {
+                continue;
+            }
+            const uint nested_word =
+                ext_word != 0u ? (ext_word + ExtSamplerNested + ordinal * ExtNestedDescStride) : 0u;
+            uint words[8];
+            if (!ResolveDescriptor(plan, entry_word + IsResolve, ud, page_shift, ce_bda, stage, nested_word, words)) {
+                continue;
+            }
+            const uint index = LookupEntry(1u, 4u, plan.words[entry_word + IsSpecKey], words,
+                                           epoch, masks);
+            const uint entry = aux ? ordinal : image_entry_base + ordinal;
+            const uint word = entry / 2u;
+            const uint shift = (entry % 2u) * 16u;
+            const uint at = aux ? sampler_base + word : main_sampler + word;
+            row.words[at] = (row.words[at] & ~(0xFFFFu << shift)) | ((index & 0xFFFFu) << shift);
+        }
+    }
+
+    // BB_V2_READY_TYPED_HW: the VS's pulled attributes. The V# words are read once per draw
+    // through the page table; the module then never reads the V# table again, and the element's
+    // resolved prefix lets it skip the page walk when the range is contiguous.
+    if (typed_hw && plan.words[PlanPull + PlanPullCount] != 0u) {
+        const uint pull_stage = plan.words[PlanPull + PlanPullStage];
+        if (pull_stage == 3u) { // Shader::SwStage::Vertex
+            uint ud[16];
+            for (uint i = 0u; i < 16u; ++i) {
+                ud[i] = in_rec.words[InVsUd + i];
+            }
+            const uint count = min(plan.words[PlanPull + PlanPullCount], MaxPulled);
+            const uint base = multistage ? RowMultiPull : RowSinglePull;
+            for (uint a = 0u; a < count; ++a) {
+                const uint sgpr = plan.words[PlanPull + PlanPullAttr + a * PlanPullAttrStride];
+                const uint dwo = plan.words[PlanPull + PlanPullAttr + a * PlanPullAttrStride + 1u];
+                if (sgpr >= 15u) {
+                    continue;
+                }
+                const uint64_t table = (uint64_t(ud[sgpr]) |
+                                        (uint64_t(ud[sgpr + 1u] & 0xFFFFu) << 32)) &
+                                       0xFFFFFFFFFFFFul;
+                uint words[4];
+                bool readable = true;
+                for (uint j = 0u; j < 4u; ++j) {
+                    bool mapped = false;
+                    const uint64_t address = (table + uint64_t(dwo) * 4u + uint64_t(j) * 4u) &
+                                             0xFFFFFFFFFFFFul;
+                    words[j] = GuestWord(address, page_shift, mapped);
+                    readable = readable && mapped;
+                }
+                if (!readable) {
+                    continue; // the module keeps the page-table V# read for this attribute
+                }
+                const uint at = base + a * PullAttrWords;
+                for (uint j = 0u; j < 4u; ++j) {
+                    row.words[at + j] = words[j];
+                }
+                row.words[at + 7u] = 1u;
+                const uint stride = (words[1] >> 16) & 0x3FFFu;
+                const uint records = words[2];
+                const uint size = stride == 0u ? records : stride * records;
+                if (size == 0u) {
+                    continue;
+                }
+                const uint span = min(size, TypedHwPrefixBytes);
+                const uint64_t address = (uint64_t(words[0]) |
+                                          (uint64_t(words[1] & 0xFFu) << 32)) &
+                                         0xFFFFFFFFFFFFul;
+                const uint64_t bda = ResolveRange(address, uint64_t(span), page_shift);
+                if (bda == 0) {
+                    continue;
+                }
+                row.words[at + 4u] = uint(bda & 0xFFFFFFFFul);
+                row.words[at + 5u] = uint(bda >> 32);
+                row.words[at + 6u] = min(span >> 2, 0xFFFFFFu);
+            }
+        }
+    }
+
+    row.words[multistage ? RowMultiMotionParam : RowSingleMotionParam] = in_rec.words[InMotionParam];
+
+    if ((in_flags & InVerifyFlag) != 0u) {
+        atomicAdd(prep_control.words[6], 1u); // verify-flagged invocations
+        const uint64_t reference = uint64_t(in_rec.words[InVerifyLo]) |
+                                   (uint64_t(in_rec.words[InVerifyHi]) << 32);
+        if (reference != 0) {
+            atomicAdd(prep_control.words[7], 1u); // invocations that had a reference row
+            RowRef expected = RowRef(reference);
+            const uint total = row_stride / 4u;
+            uint mismatch = 0u;
+            uint first_word = 0u;
+            uint expected_word = 0u;
+            uint actual_word = 0u;
+            for (uint i = 0u; i < total; ++i) {
+                const uint want = expected.words[i];
+                const uint got = row.words[i];
+                if (want != got && mismatch == 0u) {
+                    first_word = i;
+                    expected_word = want;
+                    actual_word = got;
+                }
+                mismatch += want != got ? 1u : 0u;
+            }
+            if (mismatch != 0u) {
+                // Only the first mismatch writes the details: concurrent draws must not
+                // interleave row/id words that then describe no single row.
+                const uint first = atomicAdd(prep_control.words[0], 1u);
+                atomicAdd(prep_control.words[1], 1u);
+                if (first == 0u) {
+                    prep_control.words[2] = row_id;
+                    prep_control.words[3] = first_word;
+                    prep_control.words[4] = expected_word;
+                    prep_control.words[5] = actual_word;
+                }
+            } else {
+                atomicAdd(prep_control.words[1], 1u);
+            }
+        }
+    }
+}
+
+void main() {
+    Main();
+}

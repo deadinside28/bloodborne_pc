@@ -137,9 +137,10 @@ void Emitter::EmitSharedMemory(const GcnV2::Inst& inst) {
         }
     }
 
-    if (info.kind == MemKind::SharedAtomic && block != nullptr && block->divergent) {
-        // Same reason as a buffer atomic: a lane outside EXEC executes the SPIR-V atomic too,
-        // with the register payload of the old (undefined) value, unless it is masked.
+    if ((info.kind == MemKind::SharedAtomic || info.kind == MemKind::SharedStore) &&
+        block != nullptr && block->divergent) {
+        // Split compute flattens lane regions into selects. Inactive lanes must not write
+        // LDS with their preserved register values, including addresses from an earlier stage.
         info.exec_arg = u8(args.size());
         args.push_back(Exec());
     }

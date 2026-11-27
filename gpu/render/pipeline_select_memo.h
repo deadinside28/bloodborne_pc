@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
-// bbport: the register half of the remembered pipeline selection (PipelineCache::
+// bine: the register half of the remembered pipeline selection (PipelineCache::
 // TryRememberedSelection; the other half: each stage's program hash and specialization checked
-// again). Ported from bine (pipeline_select_memo.h, 2026-10-30).
+// again).
 //
 // Selecting a pipeline rebuilt its key from the registers, looked up each stage's program and
 // compared its permutations on every draw: 40 % of the GPU command thread in Bloodborne on a

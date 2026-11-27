@@ -547,14 +547,15 @@ bool InflateDcx(std::span<const u8> dcx, std::vector<u8>& out, size_t max_size) 
     return true;
 }
 
-int ScanGame(const char* game_dir, const char* out_csv, ProgramVisitor visitor,
-             void* visitor_context) {
-    const auto start = std::chrono::steady_clock::now();
-    const fs::path root{game_dir};
+namespace {
+
+/// Walks `root` and scans every file it holds. False when nothing could be scanned (the folder
+/// is not one, or the walk failed before a single file was read).
+bool ScanTree(const fs::path& root, Scanner& scanner) {
     std::error_code ec;
     if (!fs::is_directory(root, ec)) {
-        std::fprintf(stderr, "scan-shaders: %s is not a directory\n", game_dir);
-        return 1;
+        std::fprintf(stderr, "scan-shaders: %s is not a directory\n", root.string().c_str());
+        return false;
     }
     std::vector<fs::path> files;
     std::error_code walk_error;
@@ -577,16 +578,15 @@ int ScanGame(const char* game_dir, const char* out_csv, ProgramVisitor visitor,
     }
     if (walk_error) {
         if (files.empty()) {
-            std::fprintf(stderr, "scan-shaders: walking %s: %s\n", game_dir,
+            std::fprintf(stderr, "scan-shaders: walking %s: %s\n", root.string().c_str(),
                          walk_error.message().c_str());
-            return 1;
+            return false;
         }
         // Scan the files collected so far: a game file's I/O error must not hide the rest.
-        std::fprintf(stderr, "scan-shaders: walking %s: %s (continuing with %zu files)\n", game_dir,
-                     walk_error.message().c_str(), files.size());
+        std::fprintf(stderr, "scan-shaders: walking %s: %s (continuing with %zu files)\n",
+                     root.string().c_str(), walk_error.message().c_str(), files.size());
     }
     std::ranges::sort(files);
-    Scanner scanner{visitor, visitor_context};
     scanner.AddUnreadable(stat_errors);
     std::unordered_map<std::string, std::vector<fs::path>> dat_lists;
     std::unordered_map<std::string, fs::path> dat_by_dir;
@@ -622,6 +622,19 @@ int ScanGame(const char* game_dir, const char* out_csv, ProgramVisitor visitor,
     }
     for (std::thread& thread : threads) {
         thread.join();
+    }
+    return true;
+}
+
+} // namespace
+
+int ScanGame(const char* game_dir, const char* out_csv, ProgramVisitor visitor,
+             void* visitor_context) {
+    const auto start = std::chrono::steady_clock::now();
+    const fs::path root{game_dir};
+    Scanner scanner{visitor, visitor_context};
+    if (!ScanTree(root, scanner)) {
+        return 1;
     }
     const auto& hits = scanner.Hits();
     std::map<u32, u64> stages;

@@ -20,6 +20,7 @@
 #include "buffers/buffer_cache.h"
 #include "render/runtime.h"
 #include "render/scheduler.h"
+#include "render/v2_ready.h"
 #include "vulkan/instance.h"
 
 namespace VideoCore {
@@ -297,6 +298,7 @@ void TextureCache::UploadRemainingLevels(Image& image, bool partial_ok) {
     WatchImage(image, "refresh: more levels of a partial upload");
     UploadImageLevels(image, from, copies);
     image.resident_level = u8(from);
+    Vulkan::V2Ready::NoteImageModified(image.self_id);
     NoteImagesChanged(image); // bindings find the view of the levels there now
     if (from == 0) {
         partial_completed.fetch_add(1, std::memory_order_relaxed);
@@ -361,6 +363,7 @@ void TextureCache::RefreshImage(Image& image, bool partial_ok) {
         const u64 hash = XXH3_64bits(std::bit_cast<const u8*>(info.guest_address), bytes);
         if (image.hash == hash) {
             image.flags &= ~ImageFlagBits::MaybeCpuDirty;
+            Vulkan::V2Ready::NoteImageModified(image.self_id);
             return;
         }
         image.hash = hash;
@@ -413,10 +416,12 @@ void TextureCache::RefreshImage(Image& image, bool partial_ok) {
     if (copies.empty()) {
         image.flags &= ~ImageFlagBits::Dirty;
         image.resident_level = 0;
+        Vulkan::V2Ready::NoteImageModified(image.self_id);
         return;
     }
     UploadImageLevels(image, first, copies);
     image.resident_level = u8(first);
+    Vulkan::V2Ready::NoteImageModified(image.self_id);
     if (first != 0) {
         u64 deferred = 0;
         for (u32 level = 0; level < first; ++level) {

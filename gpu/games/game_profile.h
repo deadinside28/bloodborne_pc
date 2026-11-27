@@ -8,7 +8,10 @@
 // (games/<game>.cpp) defines its profile; game_profile.cpp lists them.
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string_view>
+#include "shim/bb_env.h"
 
 namespace Game {
 
@@ -52,6 +55,8 @@ struct Profile {
     /// get no GPU memory and stay in the runtime's memfd (RAM only as the game touches them).
     /// Should the GPU bind them after all, the arena serves it (copies). BB_HOST_ONLY_DEFAULT=0: none.
     std::uint64_t host_only_allocations = 0;
+    std::optional<bool> v2_defer_lane_select;
+    std::optional<bool> v2_lane_regions;
 };
 
 /// Chooses the profile for the game by its TITLE_ID (bbgpu_init). BB_GAME_PROFILE=none runs the
@@ -71,6 +76,37 @@ inline std::uint64_t BufferCopyShader() {
 inline bool ShaderV2Compute() {
     const Profile* profile = Active();
     return profile == nullptr || profile->shader_v2_compute;
+}
+
+/// v2 code generation switches: the variable when set (=0/=1), else the active profile.
+inline int EnvSwitch(const char* name) {
+    return bb_env(name) == nullptr ? -1 : (bb_env_on(name) != 0 ? 1 : 0);
+}
+inline bool V2DeferLaneSelect() {
+    static const int env = EnvSwitch("BB_V2_DEFER_LANE_SELECT");
+    if (env >= 0) {
+        return env != 0;
+    }
+    const Profile* profile = Active();
+    return !profile || profile->v2_defer_lane_select.value_or(true);
+}
+inline bool V2LaneRegions() {
+    static const int env = EnvSwitch("BB_V2_LANE_REGIONS");
+    if (env >= 0) {
+        return env != 0;
+    }
+    const Profile* profile = Active();
+    return !profile || profile->v2_lane_regions.value_or(true);
+}
+inline bool V2AccessWords() {
+    return bb_env_on("BB_V2_ACCESS_WORDS") != 0;
+}
+inline bool V2ExportF16Direct() {
+    return bb_env_on("BB_V2_EXPORT_F16_DIRECT") != 0;
+}
+
+inline bool ResolveShaderAlias(std::string_view, std::string_view, std::uint64_t&) {
+    return false;
 }
 
 /// Whether guest_rip is in code the active profile knows to write per-frame data.

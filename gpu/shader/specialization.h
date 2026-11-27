@@ -5,302 +5,370 @@
 // shader permutations (a module is recompiled when it differs).
 #pragma once
 
+#include <algorithm>
 #include <bitset>
 #include <optional>
 
 #include <boost/container/small_vector.hpp>
 
 #include "common/types.h"
+#include "gcn/xmacro.h"
+#include "shader/abi_v2/spec_constants.h"
 #include "shader/backend/bindings.h"
+#include "shader/draw_sharps.h"
 #include "shader/frontend/fetch_shader.h"
 #include "shader/info.h"
 #include "shader/profile.h"
 
+// One line per field keeps the layout reviewable; BB_X_DECL leaves a member without an
+// initializer as written, BB_X_FIELD declares a bitfield.
+#define BB_SPEC_VS_ATTRIB_FIELDS(X)                                                               \
+    X(u32, divisor, {}) X(::Gcn::NumberClass, num_class, {}) X(::Gcn::CompMapping, dst_select, {})
+#define BB_SPEC_BUFFER_BITS(X)                                                                    \
+    X(u32, stride, 14) X(u32, is_formatted, 1) X(u32, swizzle_enable, 1) X(u32, data_format, 6)   \
+    X(u32, num_format, 4) X(u32, index_stride, 2) X(u32, element_size, 2) X(u32, paged, 1)
+#define BB_SPEC_BUFFER_FIELDS(X)                                                                  \
+    X(::Gcn::CompMapping, dst_select, {}) X(::Gcn::NumberConversion, num_conversion, {})
+#define BB_SPEC_IMAGE_FIELDS(X)                                                                   \
+    X(::Gcn::ImageType, type, = ::Gcn::ImageType::Color2D) X(bool, is_integer, = false)           \
+    X(bool, is_storage, = false) X(bool, is_cube, = false) X(bool, is_srgb, = false)              \
+    X(::Gcn::CompMapping, dst_select, {}) X(::Gcn::NumberConversion, num_conversion, {})          \
+    X(u32, num_bindings, = 0)
+#define BB_SPEC_FMASK_FIELDS(X) X(u32, width, ) X(u32, height, )
+#define BB_SPEC_SAMPLER_BITS(X) X(u8, force_unnormalized, 1) X(u8, force_degamma, 1)
+#define BB_SPEC_STAGE_FIELDS(X)                                                                   \
+    X(const Info*, info, {}) X(RuntimeInfo, runtime_info, {})                                     \
+    X(std::bitset<MaxStageResources>, bitset, {})                                                 \
+    X(std::optional<Gcn::FetchShaderData>, fetch_shader_data, {})                                 \
+    X(VsAttribSpecs, vs_attribs, ) X(BufferSpecs, buffers, ) X(ImageSpecs, images, )              \
+    X(FMaskSpecs, fmasks, ) X(SamplerSpecs, samplers, ) X(Backend::Bindings, start, {})
+
 namespace Shader {
 
 struct VsAttribSpecialization {
-    u32 divisor{};
-    ::Gcn::NumberClass num_class{};
-    ::Gcn::CompMapping dst_select{};
+    BB_SPEC_VS_ATTRIB_FIELDS(BB_X_DECL)
 
-    bool operator==(const VsAttribSpecialization&) const = default;
+    bool operator==(const VsAttribSpecialization& rhs) const = default;
 };
 
 struct BufferSpecialization {
-    u32 stride : 14;
-    u32 is_formatted : 1;
-    u32 swizzle_enable : 1;
-    u32 data_format : 6;
-    u32 num_format : 4;
-    u32 index_stride : 2;
-    u32 element_size : 2;
-    u32 paged : 1; ///< BB_LAYER_MEMORY: through the page table (IsPagedBuffer)
-    ::Gcn::CompMapping dst_select{};
-    ::Gcn::NumberConversion num_conversion{};
+    BB_SPEC_BUFFER_BITS(BB_X_FIELD)
+    BB_SPEC_BUFFER_FIELDS(BB_X_DECL)
 
-    bool operator==(const BufferSpecialization& other) const {
-        return stride == other.stride && is_formatted == other.is_formatted &&
-               paged == other.paged &&
-               swizzle_enable == other.swizzle_enable &&
-               (!is_formatted ||
-                (data_format == other.data_format && num_format == other.num_format &&
-                 dst_select == other.dst_select && num_conversion == other.num_conversion)) &&
-               (!swizzle_enable ||
-                (index_stride == other.index_stride && element_size == other.element_size));
+    bool operator==(const BufferSpecialization& rhs) const {
+        if (stride != rhs.stride || is_formatted != rhs.is_formatted || paged != rhs.paged ||
+            swizzle_enable != rhs.swizzle_enable) {
+            return false;
+        }
+        if (is_formatted && (data_format != rhs.data_format || num_format != rhs.num_format ||
+                             !(dst_select == rhs.dst_select) ||
+                             !(num_conversion == rhs.num_conversion))) {
+            return false;
+        }
+        if (swizzle_enable && (index_stride != rhs.index_stride ||
+                               element_size != rhs.element_size)) {
+            return false;
+        }
+        return true;
     }
 };
 
 struct ImageSpecialization {
-    ::Gcn::ImageType type = ::Gcn::ImageType::Color2D;
-    bool is_integer = false;
-    bool is_storage = false;
-    bool is_cube = false;
-    bool is_srgb = false;
-    ::Gcn::CompMapping dst_select{};
-    ::Gcn::NumberConversion num_conversion{};
-    u32 num_bindings = 0; ///< views bound (mip fallback arrays)
+    BB_SPEC_IMAGE_FIELDS(BB_X_DECL)
 
-    bool operator==(const ImageSpecialization&) const = default;
+    bool operator==(const ImageSpecialization& rhs) const = default;
 };
 
 struct FMaskSpecialization {
-    u32 width;
-    u32 height;
+    BB_SPEC_FMASK_FIELDS(BB_X_DECL)
 
-    bool operator==(const FMaskSpecialization&) const = default;
+    bool operator==(const FMaskSpecialization& rhs) const = default;
 };
 
 struct SamplerSpecialization {
-    u8 force_unnormalized : 1;
-    u8 force_degamma : 1;
+    BB_SPEC_SAMPLER_BITS(BB_X_FIELD)
 
-    bool operator==(const SamplerSpecialization&) const = default;
+    bool operator==(const SamplerSpecialization& rhs) const = default;
 };
+
+using VsAttribSpecs = boost::container::small_vector<VsAttribSpecialization, 32>;
+using BufferSpecs = boost::container::small_vector<BufferSpecialization, 16>;
+using ImageSpecs = boost::container::small_vector<ImageSpecialization, 16>;
+using FMaskSpecs = boost::container::small_vector<FMaskSpecialization, 8>;
+using SamplerSpecs = boost::container::small_vector<SamplerSpecialization, 16>;
 
 /// The specialization of one stage. Separate from the runtime info: the resource layout is
 /// known only once the module has been compiled.
 struct StageSpecialization {
     static constexpr size_t MaxStageResources = 128;
 
-    const Info* info{};
-    RuntimeInfo runtime_info{};
-    std::bitset<MaxStageResources> bitset{};
-    std::optional<Gcn::FetchShaderData> fetch_shader_data{};
-    boost::container::small_vector<VsAttribSpecialization, 32> vs_attribs;
-    boost::container::small_vector<BufferSpecialization, 16> buffers;
-    boost::container::small_vector<ImageSpecialization, 16> images;
-    boost::container::small_vector<FMaskSpecialization, 8> fmasks;
-    boost::container::small_vector<SamplerSpecialization, 16> samplers;
-    Backend::Bindings start{};
+    BB_SPEC_STAGE_FIELDS(BB_X_DECL)
 
     StageSpecialization() = default;
-    StageSpecialization(const Info& info_, RuntimeInfo runtime_info_, const Profile& profile_,
-                        Backend::Bindings start_)
-        : info{&info_}, runtime_info{runtime_info_}, start{start_} {
-        fetch_shader_data = Gcn::ParseFetchShader(info_);
-        if (info_.sw_stage == SwStage::Vertex && fetch_shader_data) {
+    StageSpecialization(const Info& program, RuntimeInfo runtime, const Profile& profile,
+                        Backend::Bindings start_bindings)
+        : info{&program}, runtime_info{runtime}, start{start_bindings} {
+        fetch_shader_data = Gcn::ParseFetchShader(program);
+        if (program.sw_stage == SwStage::Vertex && fetch_shader_data) {
             // Vertex input number types (Vulkan requires matching shader types).
             ForEachSharp(vs_attribs, fetch_shader_data->attributes,
-                         [this](auto& spec, const auto& desc, ::Gcn::Buffer sharp) {
-                             FillVsAttrib(spec, desc, sharp, runtime_info);
+                         [this](auto& entry, const auto& attr, ::Gcn::Buffer vsharp) {
+                             FillVsAttrib(entry, attr, vsharp, runtime_info);
                          });
         }
-        u32 binding{};
-        ForEachSharp(binding, buffers, info->buffers,
-                     [&profile_, this](auto& spec, const auto& desc, ::Gcn::Buffer sharp) {
-                         FillBuffer(spec, desc, sharp, profile_, info->pgm_hash);
+        u32 slot{};
+        ForEachSharp(slot, buffers, info->buffers,
+                     [this, &profile](auto& entry, const auto& desc, ::Gcn::Buffer vsharp) {
+                         FillBuffer(entry, desc, vsharp, profile, info->pgm_hash);
                      });
-        ForEachSharp(binding, images, info->images,
-                     [&](auto& spec, const auto& desc, ::Gcn::Image sharp) {
-                         FillImage(spec, desc, sharp, *info);
+        ForEachSharp(slot, images, info->images,
+                     [this](auto& entry, const auto& desc, ::Gcn::Image tsharp) {
+                         FillImage(entry, desc, tsharp, *info);
                      });
-        ForEachSharp(binding, fmasks, info->fmasks,
-                     [](auto& spec, const auto& desc, ::Gcn::Image sharp) {
-                         FillFmask(spec, sharp);
+        ForEachSharp(slot, fmasks, info->fmasks,
+                     [](auto& entry, const auto& desc, ::Gcn::Image tsharp) {
+                         FillFmask(entry, tsharp);
                      });
-        ForEachSharp(samplers, info->samplers,
-                     [](auto& spec, const auto& desc, ::Gcn::Sampler sharp) {
-                         FillSampler(spec, sharp);
+        ForEachSharp(slot, samplers, info->samplers,
+                     [](auto& entry, const auto& desc, ::Gcn::Sampler ssharp) {
+                         FillSampler(entry, ssharp);
                      });
 
+        NormalizeSrgb();
+        AbiV2::NormalizeRuntimeInfo(runtime_info);
+
         // Runtime info found by the tessellation passes.
-        if (info->sw_stage == SwStage::TessellationControl ||
-            info->sw_stage == SwStage::TessellationEval) {
-            TessellationDataConstantBuffer tess_constants{};
-            info->ReadTessConstantBuffer(tess_constants);
-            runtime_info.InitFromTessConstants(tess_constants);
+        const auto stage = info->sw_stage;
+        if (stage == SwStage::TessellationControl || stage == SwStage::TessellationEval) {
+            TessellationDataConstantBuffer constants{};
+            info->ReadTessConstantBuffer(constants);
+            runtime_info.InitFromTessConstants(constants);
+        }
+    }
+
+    /// bbport: an image's sRGB number format changes the code only where a sampler forces degamma
+    /// (resource_patching_pass: the degamma is skipped for sRGB images, the view decodes them);
+    /// without one it is not part of the specialization. Bloodborne: 259 of its 732 extra
+    /// permutations differed in it alone.
+    [[nodiscard]] bool SrgbMatters() const {
+        for (const auto& entry : samplers) {
+            if (entry.force_degamma) {
+                return true;
+            }
+        }
+        return false;
+    }
+    void NormalizeSrgb() {
+        if (!SrgbMatters()) {
+            for (auto& picture : images) {
+                picture.is_srgb = false;
+            }
         }
     }
 
     // bbport: each resource's part of the specialization (the constructor and Matches).
-    static void FillVsAttrib(VsAttribSpecialization& spec, const auto& desc, ::Gcn::Buffer sharp,
-                             const RuntimeInfo& rt) {
-        using InstanceIdType = Shader::Gcn::VertexAttribute::InstanceIdType;
-        if (const auto step_rate = desc.GetStepRate(); step_rate != InstanceIdType::None) {
-            spec.divisor = step_rate == InstanceIdType::OverStepRate0
-                               ? rt.sw.vs.step_rate_0
-                               : (step_rate == InstanceIdType::OverStepRate1 ? rt.sw.vs.step_rate_1
-                                                                              : 1);
+    static void FillVsAttrib(VsAttribSpecialization& out, const auto& desc, ::Gcn::Buffer vsharp,
+                             const RuntimeInfo& runtime) {
+        using InstanceType = Shader::Gcn::VertexAttribute::InstanceIdType;
+        if (const auto divisor_rate = desc.GetStepRate(); divisor_rate != InstanceType::None) {
+            out.divisor = divisor_rate == InstanceType::OverStepRate0
+                              ? runtime.sw.vs.step_rate_0
+                              : (divisor_rate == InstanceType::OverStepRate1
+                                     ? runtime.sw.vs.step_rate_1
+                                     : 1);
         }
-        spec.num_class = ::Gcn::GetNumberClass(sharp.GetNumberFmt());
-        spec.dst_select = sharp.DstSelect();
+        out.num_class = ::Gcn::GetNumberClass(vsharp.GetNumberFmt());
+        out.dst_select = vsharp.DstSelect();
     }
-    static void FillBuffer(BufferSpecialization& spec, const auto& desc, ::Gcn::Buffer sharp,
+    static void FillBuffer(BufferSpecialization& out, const auto& desc, ::Gcn::Buffer vsharp,
                            const Profile& profile, u64 pgm_hash) {
-        spec.stride = sharp.GetStride();
-        spec.paged = IsPagedBuffer(profile.paged_buffers, sharp, desc.is_formatted, pgm_hash);
-        spec.is_formatted = desc.is_formatted;
-        spec.swizzle_enable = sharp.swizzle_enable;
-        if (spec.is_formatted) {
-            spec.data_format = static_cast<u32>(sharp.GetDataFmt());
-            spec.num_format = static_cast<u32>(sharp.GetNumberFmt());
-            spec.dst_select = sharp.DstSelect();
-            spec.num_conversion = sharp.GetNumberConversion();
+        out.stride = vsharp.GetStride();
+        out.paged = IsPagedBuffer(profile.paged_buffers, vsharp, desc.is_formatted, pgm_hash);
+        out.is_formatted = desc.is_formatted;
+        out.swizzle_enable = vsharp.swizzle_enable;
+        if (out.is_formatted) {
+            out.num_format = static_cast<u32>(vsharp.GetNumberFmt());
+            out.data_format = static_cast<u32>(vsharp.GetDataFmt());
+            out.dst_select = vsharp.DstSelect();
+            out.num_conversion = vsharp.GetNumberConversion();
         }
-        if (spec.swizzle_enable) {
-            spec.index_stride = sharp.index_stride;
-            spec.element_size = sharp.element_size;
+        if (out.swizzle_enable) {
+            out.element_size = vsharp.element_size;
+            out.index_stride = vsharp.index_stride;
         }
     }
-    static void FillImage(ImageSpecialization& spec, const auto& desc, ::Gcn::Image sharp,
-                          const Info& info_) {
-        spec.type = sharp.GetViewType(desc.is_array);
-        spec.is_integer = ::Gcn::IsInteger(sharp.GetNumberFmt());
-        spec.is_storage = desc.is_written;
-        spec.is_cube = sharp.IsCube();
-        if (spec.is_storage) {
-            spec.dst_select = sharp.DstSelect();
+    static void FillImage(ImageSpecialization& out, const auto& desc, ::Gcn::Image tsharp,
+                          const Info& program) {
+        out.type = tsharp.GetViewType(desc.is_array);
+        out.is_cube = tsharp.IsCube();
+        out.is_integer = ::Gcn::IsInteger(tsharp.GetNumberFmt());
+        out.is_storage = desc.is_written;
+        out.num_conversion = tsharp.GetNumberConversion();
+        out.num_bindings = desc.NumBindings(program);
+        if (out.is_storage) {
+            out.dst_select = tsharp.DstSelect();
         } else {
-            spec.is_srgb = sharp.GetNumberFmt() == ::Gcn::NumberFormat::Srgb;
+            out.is_srgb = tsharp.GetNumberFmt() == ::Gcn::NumberFormat::Srgb;
         }
-        spec.num_conversion = sharp.GetNumberConversion();
-        spec.num_bindings = desc.NumBindings(info_);
     }
-    static void FillFmask(FMaskSpecialization& spec, ::Gcn::Image sharp) {
-        spec.width = sharp.width;
-        spec.height = sharp.height;
+    static void FillFmask(FMaskSpecialization& out, ::Gcn::Image tsharp) {
+        out.height = tsharp.height;
+        out.width = tsharp.width;
     }
-    static void FillSampler(SamplerSpecialization& spec, ::Gcn::Sampler sharp) {
-        spec.force_unnormalized = sharp.force_unnormalized;
-        spec.force_degamma = sharp.force_degamma;
+    static void FillSampler(SamplerSpecialization& out, ::Gcn::Sampler ssharp) {
+        out.force_degamma = ssharp.force_degamma;
+        out.force_unnormalized = ssharp.force_unnormalized;
     }
 
     /// bbport: whether `*this == StageSpecialization(info_, rt, profile_, start_)`, without
     /// building the right side (no copies; the first difference ends it): building and comparing
     /// it was ~11 % of the GPU command thread on the Steam Deck. `fetch`: the info's parsed fetch
-    /// shader (Gcn::ParseFetchShaderRef), null without one. Not for tessellation stages (their
-    /// runtime info comes from a constant buffer).
-    [[nodiscard]] bool Matches(const Info& info_, const RuntimeInfo& rt, const Profile& profile_,
-                               Backend::Bindings start_, const Gcn::FetchShaderData* fetch) const {
+    /// shader (Gcn::ParseFetchShaderRef), null without one. `capture`: keep the V#s resolved
+    /// here for the ring copies and vertex-stream notes (DrawSharps). Not for tessellation
+    /// stages (their runtime info comes from a constant buffer).
+    [[nodiscard]] bool Matches(const Info& program, const RuntimeInfo& runtime,
+                               const Profile& profile, Backend::Bindings start_bindings,
+                               const Gcn::FetchShaderData* fetch_shader,
+                               DrawSharps* snapshot = nullptr) const {
         if (!Valid()) {
             return false;
         }
-        size_t attribs = 0;
-        if (info_.sw_stage == SwStage::Vertex && fetch) {
-            for (const auto& desc : fetch->attributes) {
-                VsAttribSpecialization spec{};
-                if (const auto sharp = desc.GetSharp(info_)) {
-                    FillVsAttrib(spec, desc, sharp, rt);
+        DrawSharps::StageSharps* sharp_buffers = nullptr;
+        DrawSharps::StageSharps* sharp_attribs = nullptr;
+        if (snapshot) {
+            sharp_buffers = &snapshot->Buffers(program);
+            if (program.sw_stage == SwStage::Vertex && fetch_shader) {
+                sharp_attribs = &snapshot->vertex_attributes;
+            }
+        }
+        size_t attrib_count = 0;
+        if (program.sw_stage == SwStage::Vertex && fetch_shader) {
+            for (const auto& attr : fetch_shader->attributes) {
+                VsAttribSpecialization entry{};
+                const auto vsharp = attr.GetSharp(program);
+                // Every slot, including a null V#: the snapshot is reused by index and a slot
+                // left out would keep the previous draw's sharp.
+                if (sharp_attribs && attrib_count < sharp_attribs->sharps.size()) {
+                    sharp_attribs->sharps[attrib_count] = vsharp;
                 }
-                if (attribs >= vs_attribs.size() || !(vs_attribs[attribs] == spec)) {
+                if (vsharp) {
+                    FillVsAttrib(entry, attr, vsharp, runtime);
+                }
+                if (attrib_count >= vs_attribs.size() || !(vs_attribs[attrib_count] == entry)) {
                     return false;
                 }
-                ++attribs;
+                ++attrib_count;
             }
         }
-        if (attribs != vs_attribs.size() || runtime_info != rt ||
-            fetch_shader_data.has_value() != (fetch != nullptr) ||
-            (fetch && !(*fetch_shader_data == *fetch))) {
+        if (attrib_count != vs_attribs.size() ||
+            !AbiV2::RuntimeInfoEquals(runtime_info, runtime) ||
+            fetch_shader_data.has_value() != (fetch_shader != nullptr) ||
+            (fetch_shader && !(*fetch_shader_data == *fetch_shader))) {
             return false;
         }
-        if (fmasks.size() != info_.fmasks.size() || buffers.size() != info_.buffers.size() ||
-            images.size() != info_.images.size() || samplers.size() != info_.samplers.size()) {
+        if (sharp_attribs) {
+            sharp_attribs->info = &program;
+            sharp_attribs->count = static_cast<u32>(attrib_count);
+            sharp_attribs->valid = true;
+        }
+        if (fmasks.size() != program.fmasks.size() ||
+            buffers.size() != program.buffers.size() || images.size() != program.images.size() ||
+            samplers.size() != program.samplers.size()) {
             return false;
         }
-        bool any_bound = false; // the other side's bitset is not empty
+        bool any_fmask_bound = false; // the other side's bitset is not empty
         for (size_t i = 0; i < fmasks.size(); ++i) {
-            FMaskSpecialization spec{};
-            if (const auto sharp = info_.fmasks[i].GetSharp(info_)) {
-                FillFmask(spec, sharp);
-                any_bound = true;
+            FMaskSpecialization entry{};
+            if (const auto tsharp = program.fmasks[i].GetSharp(program)) {
+                FillFmask(entry, tsharp);
+                any_fmask_bound = true;
             }
-            if (!(fmasks[i] == spec)) {
+            if (!(fmasks[i] == entry)) {
                 return false;
             }
         }
-        if (bitset.none() && !any_bound) {
-            bool none = true;
-            for (const auto& desc : info_.buffers) {
-                if (desc.GetSharp(info_)) {
-                    none = false;
-                    break;
-                }
-            }
-            for (size_t i = 0; none && i < info_.images.size(); ++i) {
-                if (info_.images[i].GetSharp(info_)) {
-                    none = false;
-                }
-            }
-            if (none) {
-                return true;
-            }
+        // The engine's own buffers (flat buffer, page table, fault buffer, clip planes) carry no
+        // sharp and so are not in `bitset`, but bind from `start`; user data slots do too. Only a
+        // stage with no resources at all can be reused whatever its start bindings. Based on
+        // yharnam-pc@17edac0 by Edouard Durand, GPL-2.0-or-later.
+        if (!any_fmask_bound && bitset.none() && buffers.empty() && images.empty() &&
+            samplers.empty() && fmasks.empty() && info->ud_mask.NumRegs() == 0 &&
+            program.ud_mask.NumRegs() == 0) {
+            return true;
         }
-        if (start != start_) {
+        if (start != start_bindings) {
             return false;
         }
         for (size_t i = 0; i < buffers.size(); ++i) {
-            const auto& desc = info_.buffers[i];
-            if (const auto sharp = desc.GetSharp(info_)) {
-                BufferSpecialization spec{};
-                FillBuffer(spec, desc, sharp, profile_, info_.pgm_hash);
-                if (buffers[i] != spec) {
+            const auto& desc = program.buffers[i];
+            const auto vsharp = desc.GetSharp(program);
+            if (sharp_buffers) {
+                sharp_buffers->sharps[i] = vsharp;
+            }
+            if (vsharp) {
+                BufferSpecialization entry{};
+                FillBuffer(entry, desc, vsharp, profile, program.pgm_hash);
+                if (buffers[i] != entry) {
                     return false;
                 }
             }
         }
+        // The samplers must match below: without degamma here, there is none there either.
+        const bool srgb_matters = SrgbMatters();
         for (size_t i = 0; i < images.size(); ++i) {
-            const auto& desc = info_.images[i];
-            if (const auto sharp = desc.GetSharp(info_)) {
-                ImageSpecialization spec{};
-                FillImage(spec, desc, sharp, info_);
-                if (images[i] != spec) {
+            const auto& desc = program.images[i];
+            if (const auto tsharp = desc.GetSharp(program)) {
+                ImageSpecialization entry{};
+                FillImage(entry, desc, tsharp, program);
+                if (!srgb_matters) {
+                    entry.is_srgb = images[i].is_srgb;
+                }
+                if (images[i] != entry) {
                     return false;
                 }
             }
         }
         for (size_t i = 0; i < samplers.size(); ++i) {
-            SamplerSpecialization spec{};
-            if (const auto sharp = info_.samplers[i].GetSharp(info_)) {
-                FillSampler(spec, sharp);
+            SamplerSpecialization entry{};
+            if (const auto ssharp = program.samplers[i].GetSharp(program)) {
+                FillSampler(entry, ssharp);
             }
-            if (samplers[i] != spec) {
+            if (samplers[i] != entry) {
                 return false;
             }
+        }
+        if (sharp_buffers) {
+            sharp_buffers->info = &program;
+            sharp_buffers->count = static_cast<u32>(buffers.size());
+            sharp_buffers->valid = true;
         }
         return true;
     }
 
-    void ForEachSharp(auto& spec_list, auto& desc_list, auto&& func) {
-        for (const auto& desc : desc_list) {
-            auto& spec = spec_list.emplace_back();
-            const auto sharp = desc.GetSharp(*info);
-            if (!sharp) {
+    template <typename SpecList, typename DescList, typename Apply>
+    void ForEachSharp(SpecList& specs, DescList& descriptors, Apply&& apply) {
+        for (const auto& descriptor : descriptors) {
+            auto& entry = specs.emplace_back();
+            const auto bound_sharp = descriptor.GetSharp(*info);
+            if (!bound_sharp) {
                 continue;
             }
-            func(spec, desc, sharp);
+            apply(entry, descriptor, bound_sharp);
         }
     }
 
-    void ForEachSharp(u32& binding, auto& spec_list, auto& desc_list, auto&& func) {
-        for (const auto& desc : desc_list) {
-            auto& spec = spec_list.emplace_back();
-            const auto sharp = desc.GetSharp(*info);
-            if (!sharp) {
-                binding++;
+    template <typename SpecList, typename DescList, typename Apply>
+    void ForEachSharp(u32& slot, SpecList& specs, DescList& descriptors, Apply&& apply) {
+        for (const auto& descriptor : descriptors) {
+            auto& entry = specs.emplace_back();
+            const auto bound_sharp = descriptor.GetSharp(*info);
+            if (!bound_sharp) {
+                ++slot;
                 continue;
             }
-            bitset.set(binding++);
-            func(spec, desc, sharp);
+            bitset.set(slot);
+            ++slot;
+            apply(entry, descriptor, bound_sharp);
         }
     }
 
@@ -308,58 +376,51 @@ struct StageSpecialization {
         return info != nullptr;
     }
 
-    bool operator==(const StageSpecialization& other) const {
-        if (!Valid()) {
+    bool operator==(const StageSpecialization& rhs) const {
+        if (!Valid() || !rhs.Valid() || buffers.size() != rhs.buffers.size() ||
+            images.size() != rhs.images.size() || samplers.size() != rhs.samplers.size() ||
+            fmasks.size() != rhs.fmasks.size()) {
             return false;
         }
 
-        if (vs_attribs != other.vs_attribs) {
+        if (vs_attribs != rhs.vs_attribs || fmasks != rhs.fmasks ||
+            fetch_shader_data != rhs.fetch_shader_data ||
+            !AbiV2::RuntimeInfoEquals(runtime_info, rhs.runtime_info)) {
             return false;
         }
 
-        if (runtime_info != other.runtime_info) {
-            return false;
-        }
-
-        if (fetch_shader_data != other.fetch_shader_data) {
-            return false;
-        }
-
-        if (fmasks != other.fmasks) {
-            return false;
-        }
-
-        // Without bindings the start bindings (which follow the other stages) do not matter.
-        if (bitset.none() && other.bitset.none()) {
+        // Without resources the start bindings (which follow the other stages) do not matter;
+        // the other side's engine buffers still bind from its start, and user data slots are
+        // counted from it too. Based on yharnam-pc@17edac0 by Edouard Durand, GPL-2.0-or-later.
+        if (bitset.none() && rhs.bitset.none() && buffers.empty() && images.empty() &&
+            samplers.empty() && fmasks.empty() && info->ud_mask.NumRegs() == 0 &&
+            rhs.info->ud_mask.NumRegs() == 0) {
             return true;
         }
 
-        if (start != other.start) {
+        if (start != rhs.start) {
             return false;
         }
 
-        u32 binding{};
-        for (u32 i = 0; i < buffers.size(); i++) {
-            if (other.bitset[binding++] && buffers[i] != other.buffers[i]) {
+        u32 slot{};
+        for (size_t i = 0; i < buffers.size(); ++i) {
+            const bool bound = rhs.bitset[slot++];
+            if (bound && !(buffers[i] == rhs.buffers[i])) {
                 return false;
             }
         }
-        for (u32 i = 0; i < images.size(); i++) {
-            if (other.bitset[binding++] && images[i] != other.images[i]) {
+        for (size_t i = 0; i < images.size(); ++i) {
+            const bool bound = rhs.bitset[slot++];
+            if (bound && !(images[i] == rhs.images[i])) {
                 return false;
             }
         }
 
-        for (u32 i = 0; i < samplers.size(); i++) {
-            if (samplers[i] != other.samplers[i]) {
-                return false;
-            }
-        }
-        return true;
+        return std::ranges::equal(samplers, rhs.samplers);
     }
 
-    void Serialize(Serialization::Archive& ar) const;
-    bool Deserialize(Serialization::Archive& ar);
+    void Serialize(Serialization::Archive& archive) const;
+    bool Deserialize(Serialization::Archive& archive);
 };
 
 } // namespace Shader

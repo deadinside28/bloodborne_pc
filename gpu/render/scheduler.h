@@ -35,6 +35,7 @@
 namespace Vulkan {
 
 class Instance;
+struct MultiDrawState;
 
 /// An attachment of a render pass: its view and layout, and whether (and to what) it is
 /// cleared when the pass begins.
@@ -152,6 +153,9 @@ public:
     /// BB_PASS_BREAK_TRACE=1 (diagnostics): who ended a render pass that began again with the same
     /// state (a break: its attachments stored and loaded again), every 5 s.
     static void TracePassBreak(void* caller);
+    static void SetPassEndObserver(void (*observer)(void*)) noexcept {
+        pass_end_observer = observer;
+    }
 
     /// Called at every submission, before it is prepared (it may add waits and signals).
     void SetSubmitCallback(SubmitFunc&& callback) {
@@ -284,6 +288,32 @@ public:
         return !workers.empty() && !direct_mode &&
                !BbToggle::Disabled(BbToggle::ThreadedRecording);
     }
+
+    [[nodiscard]] const Instance& GetInstance() const noexcept {
+        return instance;
+    }
+    [[nodiscard]] u64 CommandBufferEpoch() const noexcept {
+        return command_buffer_epoch;
+    }
+    [[nodiscard]] u64 PassEpoch() const noexcept {
+        return pass_epoch;
+    }
+    [[nodiscard]] u64 ChunkEpoch() const noexcept {
+        return chunk_epoch.load(std::memory_order_relaxed);
+    }
+    void InvalidatePassDedup() noexcept {
+        ++pass_epoch;
+        BumpChunkEpoch();
+    }
+    void InvalidateCommandDedup() noexcept {
+        ++command_buffer_epoch;
+        ++pass_epoch;
+        BumpChunkEpoch();
+    }
+    void BumpChunkEpoch() noexcept {
+        chunk_epoch.fetch_add(1, std::memory_order_relaxed);
+    }
+    MultiDrawState& GetMultiDrawState();
 
     /// Makes room for `bytes` of RecordData() plus the command that uses them in the current
     /// chunk: data and command must share a chunk, which is recycled once executed.
@@ -631,6 +661,11 @@ private:
     u64 host_copy_big_seq = 0;       ///< last note too large for the table (counts as everywhere)
     std::atomic<u32> producer_tid{0};                 ///< ProducerScope: the thread inside
     std::atomic<const char*> producer_where{nullptr}; ///< and where
+    u64 command_buffer_epoch = 1;
+    u64 pass_epoch = 1;
+    std::atomic<u64> chunk_epoch{1};
+    std::unique_ptr<MultiDrawState> multi_draw_state;
+    static inline void (*pass_end_observer)(void*) = nullptr;
 };
 
 } // namespace Vulkan
