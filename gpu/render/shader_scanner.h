@@ -9,8 +9,10 @@
 
 #include <atomic>
 #include <filesystem>
+#include <optional>
 
 #include "common/types.h"
+#include "shader/v2/spirv/spirv.h"
 #include "vulkan/vk_common.h"
 
 namespace Shader {
@@ -34,6 +36,8 @@ struct PrecompileOptions {
     std::atomic<bool>* stop_requested = nullptr;
     /// Target GPU shader profile (required for StageInfo synthesis and ReadyInfo).
     const Shader::Profile* profile = nullptr;
+    /// Optional runtime ReadyInfo. When unset, falls back to MakeCanonicalReadyInfo(*profile).
+    std::optional<GcnV2::Spirv::ReadyInfo> ready_info;
     /// Optional GPL manager. When non-null and supported, VS/PS GPL libraries are compiled.
     GplManager* gpl_manager = nullptr;
     /// Optional Vulkan device, pipeline layout (V2Ready::PipelineLayout()), and driver cache.

@@ -326,7 +326,7 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_SCENE_UPSIZE` | =0: a scene larger than native drawn at the native size |
 | `BB_SCENE_WITHOUT_UI` | =0: cinematics without a UI pass are not finished as scenes |
 | `BB_SHADER_PRECOMPILE_GPL` | =1 / =0 (default 1): VK_EXT_graphics_pipeline_library precompilation and fast-linking (=0 also disables enabling the Vulkan GPL extension on the device) |
-| `BB_SHADER_PRECOMPILE_SYNC` | =1 / =0 (default 0): force synchronous ShaderScanner precompilation even on cold start when gpl_spirv_cache.bin is missing or invalid (default: cold start runs asynchronously in the background) |
+| `BB_SHADER_PRECOMPILE_SYNC` | =1 / =0 (default 1): run ShaderScanner precompilation synchronously at startup even on cold start when gpl_spirv_cache.bin is missing or invalid (=0 runs cold start asynchronously in the background) |
 | `BB_SHADER_RECIPES_V2` | =0: disable v2 shader recipe import |
 | `BB_SHADOWS` | =1: shadow copies of written buffers on discrete GPUs |
 | `BB_SKIP_EMPTY_DRAWS` | =1 (experiment): draws that write nothing are left out |

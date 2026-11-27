@@ -1555,7 +1555,7 @@
               "key": "shader_precompile_gpl",
               "type": "choice",
               "store": "settings",
-              "default": "async",
+              "default": "sync",
               "title": {
                 "ru": "Прекомпиляция шейдеров (GPL)",
                 "en": "Shader precompilation (GPL)",
@@ -1572,23 +1572,23 @@
               },
               "choices": [
                 {
-                  "value": "async",
+                  "value": "sync",
                   "label": {
-                    "ru": "Фоновая (по умолчанию)",
-                    "en": "Background (default)",
-                    "pt_BR": "Em segundo plano (padrão)",
-                    "zh_CN": "后台（默认）",
-                    "fr_FR": "Arrière-plan (par défaut)"
+                    "ru": "Дождаться при запуске (по умолчанию)",
+                    "en": "Wait at startup (default)",
+                    "pt_BR": "Aguardar ao iniciar (padrão)",
+                    "zh_CN": "启动时等待（默认）",
+                    "fr_FR": "Attendre au démarrage (par défaut)"
                   }
                 },
                 {
-                  "value": "sync",
+                  "value": "async",
                   "label": {
-                    "ru": "Дождаться при запуске",
-                    "en": "Wait at startup",
-                    "pt_BR": "Aguardar ao iniciar",
-                    "zh_CN": "启动时等待完成",
-                    "fr_FR": "Attendre au démarrage"
+                    "ru": "Фоновая",
+                    "en": "Background",
+                    "pt_BR": "Em segundo plano",
+                    "zh_CN": "后台",
+                    "fr_FR": "Arrière-plan"
                   }
                 },
                 {

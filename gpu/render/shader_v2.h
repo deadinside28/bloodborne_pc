@@ -181,6 +181,9 @@ enum class ReadyResourceDetail : u8 {
 /// the per-slot descriptors must never share a cache entry.
 [[nodiscard]] u64 BindlessStageState(const Shader::Info& info, u64 stage_state);
 
+/// Fragment-stage overload taking only `pgm_hash` (for startup precompilation).
+[[nodiscard]] u64 BindlessStageStateForFragment(u64 pgm_hash, u64 stage_state);
+
 /// The formats of the stage's formatted V# buffers (info.buffers with is_formatted). A
 /// BUFFER_*_FORMAT_* load lowers to unpack/conversion code chosen by the draw's V# format, so
 /// the v2 module key has to name it exactly like the old path's BufferSpecs.

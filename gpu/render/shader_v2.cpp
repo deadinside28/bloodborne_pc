@@ -660,6 +660,18 @@ BindlessRefusal BindlessRefusalFor(const Shader::Info& info) {
     return BindlessRefusal::None;
 }
 
+u64 BindlessStageStateForFragment(u64 pgm_hash, u64 stage_state) {
+    if (!Bindless::Requested() || !Bindless::Available() || !GcnV2::Inject::Empty()) {
+        return stage_state;
+    }
+    const HashList& list = BindlessAllowedHashes();
+    if (!list.all && std::ranges::find(list.hashes, pgm_hash) == list.hashes.end()) {
+        return stage_state;
+    }
+    return HashCombine(stage_state,
+                       0x424E444C45535331ull | (BindlessAll() ? (1ull << 63) : 0ull));
+}
+
 u64 BindlessStageState(const Shader::Info& info, u64 stage_state) {
     if (!BindlessWanted(info)) {
         return stage_state;
@@ -688,11 +700,13 @@ u64 BufferFormatsState(const Shader::Info& info) {
     // A formatted buffer's module contains its unpack and conversion code, so the key must name
     // the draw's V# format. The old path's BufferSpecs do the same for the v1 permutation.
     const std::span<const u32> flat = info.FlatUserData();
-    u64 hash = u64(info.buffers.size());
+    u64 hash = 0;
+    u64 formatted_count = 0;
     for (const auto& buffer : info.buffers) {
         if (!buffer.is_formatted) {
             continue;
         }
+        ++formatted_count;
         Gcn::Buffer sharp;
         if (flat.empty() || !buffer.sharp_fetch.Fetch(flat.data(), &sharp)) {
             hash = HashCombine(hash, 0x464F524D41544E41ull); // "FORMATNA": no readable V#
@@ -700,7 +714,7 @@ u64 BufferFormatsState(const Shader::Info& info) {
         }
         hash = HashCombine(hash, FormatWords(GcnV2::Plan::FormatOfSharp(sharp)));
     }
-    return hash;
+    return formatted_count == 0 ? 0 : HashCombine(formatted_count, hash);
 }
 
 namespace {

@@ -488,11 +488,11 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
             tr("Прекомпиляция шейдеров (GPL)"),
             tr("Предварительная компиляция графических пайплайнов (VK_EXT_graphics_pipeline_library) для уменьшения статтеров."),
             [
-                (tr("Фоновая (по умолчанию)"), "async"),
-                (tr("Дождаться при запуске"), "sync"),
+                (tr("Дождаться при запуске (по умолчанию)"), "sync"),
+                (tr("Фоновая"), "async"),
                 (tr("Выключена"), "off"),
             ],
-            self.settings.get("shader_precompile_gpl", "async"),
+            self.settings.get("shader_precompile_gpl", "sync"),
         )
         shaders_grp.add(self.shader_precompile_row)
         sec["performance"].add(shaders_grp)

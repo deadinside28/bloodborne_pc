@@ -534,10 +534,24 @@ CanonicalStageCompileResult TryCompileCanonicalStageSpirv(
     }
     res.requires_wave64 = GcnV2::Plan::RequiresWave64(front.ir, front.plan, stage);
     if (subgroup_size == 0u) {
-        const u32 profile_sg = profile.subgroup_size != 0u ? profile.subgroup_size : 64u;
-        subgroup_size = res.requires_wave64 ? 64u : std::min(profile_sg, 32u);
-        if (profile_sg == 64u && !res.requires_wave64) {
+        const u32 sw_stage = (stage == GcnV2::Spirv::Stage::Fragment)
+                                 ? u32(Shader::SwStage::Fragment)
+                             : (stage == GcnV2::Spirv::Stage::Compute)
+                                 ? u32(Shader::SwStage::Compute)
+                             : (stage == GcnV2::Spirv::Stage::Geometry)
+                                 ? u32(Shader::SwStage::Geometry)
+                             : (stage == GcnV2::Spirv::Stage::Hull)
+                                 ? u32(Shader::SwStage::TessellationControl)
+                             : (stage == GcnV2::Spirv::Stage::Domain)
+                                 ? u32(Shader::SwStage::TessellationEval)
+                                 : u32(Shader::SwStage::Vertex);
+        if (AutoWave32Enabled() && AutoWave32StageSupported(sw_stage) && !res.requires_wave64) {
             subgroup_size = 32u;
+        } else {
+            subgroup_size = profile.SubgroupSize(sw_stage);
+            if (subgroup_size == 0u) {
+                subgroup_size = 64u;
+            }
         }
     }
     res.subgroup_size = subgroup_size;
@@ -565,7 +579,7 @@ CanonicalStageCompileResult TryCompileCanonicalStageSpirv(
     if (stage == GcnV2::Spirv::Stage::Fragment) {
         res.fragment_info = SynthesizeCanonicalFragmentStageInfo(front, profile);
         options.fragment = &*res.fragment_info;
-        options.bindless = ready_info.allow_images;
+        options.bindless = false;
     } else if (GcnV2::Spirv::IsVertexClass(stage)) {
         res.vertex_info = SynthesizeCanonicalVertexStageInfo(front, profile, false);
         options.vertex = &*res.vertex_info;

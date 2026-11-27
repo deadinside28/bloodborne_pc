@@ -201,7 +201,7 @@ DEFAULTS = {
     "fps_mode": "uncap",
     "fps_limit": 0,
     "draw_pipe": "",
-    "shader_precompile_gpl": "async",
+    "shader_precompile_gpl": "sync",
     "mangohud": False,
     "frame_stats": False,
     "save_log": False,
@@ -452,7 +452,7 @@ def game_environment(s):
         env["BB_FPS_LIMIT"] = str(s["fps_limit"])
     if s.get("draw_pipe"):
         env["BB_DRAW_PIPE"] = s["draw_pipe"]
-    gpl_mode = s.get("shader_precompile_gpl", "async")
+    gpl_mode = s.get("shader_precompile_gpl", "sync")
     if gpl_mode == "off":
         env["BB_SHADER_PRECOMPILE_GPL"] = "0"
     elif gpl_mode == "sync":

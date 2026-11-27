@@ -43,6 +43,7 @@ extern char** environ;
 #include "render/shader_scanner.h"
 #include "render/v2_ready.h"
 #include "render/v2_stage_synth.h"
+#include "upscale/upscaler_hints.h"
 #include "common/io_file.h"
 #include "common/path_util.h"
 #include "common/serdes.h"
@@ -311,6 +312,50 @@ void PipelineCache::StopGplBackgroundTasks() {
     }
 }
 
+namespace {
+
+GcnV2::Spirv::ReadyInfo BuildRuntimeReadyInfo(const Shader::Profile& profile) {
+    return GcnV2::Spirv::ReadyInfo{
+        .page_shift = profile.sparse_page_shift,
+        .allow_images = ShaderV2::ReadyImagesWanted(),
+        .verify = ShaderV2::ReadyVerifyWanted(),
+        .page_cache = ShaderV2::ReadyPageCacheWanted(),
+        .one_walk = ShaderV2::ReadyOneWalkWanted(),
+        .srt_direct = ShaderV2::ReadySrtDirectWanted(),
+        .typed_fast = ShaderV2::ReadyTypedFastWanted(),
+        .typed_spec = ShaderV2::ReadyTypedSpecWanted(),
+        .typed_hw = ShaderV2::ReadyTypedHwWanted() && V2Ready::FlatRootsUsable(),
+        .cost = ShaderV2::ReadyCostMode(),
+        .tsharp_index = V2Ready::IndexUsable(),
+        .flat_roots = V2Ready::FlatRootsUsable(),
+        .uniform_reads = ShaderV2::ReadyUniformReadsWanted(),
+        .uniform_index = ShaderV2::ReadyUniformIndexWanted(),
+        .lazy_sharp = ShaderV2::ReadyLazySharpWanted() && V2Ready::IndexUsable(),
+        .index_prologue = ShaderV2::ReadyIndexPrologueWanted() && V2Ready::FlatRootsUsable(),
+        .index_only = ShaderV2::ReadyIndexOnlyWanted() && V2Ready::IndexUsable() &&
+                      !ShaderV2::ReadyVerifyWanted(),
+        .flat_cache = ShaderV2::ReadyFlatCacheWanted() && V2Ready::FlatRootsUsable(),
+        .slim_6mrt = ShaderV2::ReadySlim6MrtWanted() && V2Ready::FlatRootsUsable() &&
+                     !ShaderV2::ReadyVerifyWanted(),
+        .lane_ops = ShaderV2::ReadyLaneOpsWanted(),
+        .scene_mip_bias = false,
+        .smart_mip_bias = UpscalerHints::SmartMipBias(),
+        .allow_motion = ShaderV2::ReadyMotionWanted(),
+        .multistage = false,
+        .gpu_flat_prep = V2Ready::GpuFlatPrepUsable(),
+        .motion_param_from_row =
+            V2Ready::GpuFlatPrepUsable() && ShaderV2::ReadyMotionParamFromRowWanted(),
+        .allow_formatted = ShaderV2::ReadyFormattedWanted(),
+        .uniform_flat = ShaderV2::ReadyUniformFlatWanted() && V2Ready::FlatRootsUsable(),
+        .flat_only = ShaderV2::ReadyFlatOnlyWanted() && V2Ready::FlatRootsUsable(),
+        .bda_const = ShaderV2::ReadyBdaConstWanted(),
+        .typed_lazy_window = ShaderV2::ReadyTypedLazyWindowWanted(),
+        .nested_srt = ShaderV2::ReadyNestedSrtWanted() && V2Ready::FlatRootsUsable(),
+    };
+}
+
+} // namespace
+
 void PipelineCache::StartGplStateFlusher() {
     if (gpl_flusher_thread.joinable()) {
         return;
@@ -318,7 +363,7 @@ void PipelineCache::StartGplStateFlusher() {
     gpl_flusher_thread = std::jthread([this](std::stop_token stop) {
         Common::SetCurrentThreadName("bb:GplStateFlush");
         const std::filesystem::path states_path = ShaderV2::GplStateCache::DefaultPath();
-        const auto ready_info = ShaderV2::MakeCanonicalReadyInfo(profile);
+        const auto ready_info = BuildRuntimeReadyInfo(profile);
         const auto key =
             ShaderV2::MakeDefaultGplStateCacheKey(ready_info, &profile, gpl_scan_fingerprint);
         std::unique_lock lock{gpl_flusher_mutex};
@@ -348,12 +393,13 @@ void PipelineCache::RunStartupGplPrecompile() {
     ShaderV2::PrecompileOptions opts{};
     opts.game_dir = game_dir;
     opts.profile = &profile;
+    opts.ready_info = BuildRuntimeReadyInfo(profile);
     opts.gpl_manager = gpl_manager.get();
     opts.device = instance.GetDevice();
     opts.ready_layout = V2Ready::PipelineLayout();
     opts.pipeline_cache = *pipeline_cache;
 
-    const bool force_sync = bb_env_on("BB_SHADER_PRECOMPILE_SYNC");
+    const bool force_sync = !bb_env_off("BB_SHADER_PRECOMPILE_SYNC");
     const bool warm_hit = ShaderV2::ShaderScanner::HasValidWarmCache(opts);
 
     if (warm_hit || force_sync) {
@@ -371,7 +417,7 @@ void PipelineCache::RunStartupGplPrecompile() {
         opts.stop_requested = &gpl_precompile_stop;
         gpl_precompile_stop.store(false, std::memory_order_release);
         std::printf("ShaderScanner: cold start, running asynchronously on %u thread(s) "
-                    "(BB_SHADER_PRECOMPILE_SYNC=1 to block)\n",
+                    "(BB_SHADER_PRECOMPILE_SYNC=0)\n",
                     opts.num_threads);
         gpl_precompile_thread = std::jthread([this, opts]() {
             Common::SetCurrentThreadName("bb:GplPrecompile");
@@ -381,7 +427,8 @@ void PipelineCache::RunStartupGplPrecompile() {
                 if (driver_pcache) {
                     driver_pcache->SaveNow();
                 }
-                const auto ready_info = ShaderV2::MakeCanonicalReadyInfo(profile);
+                const auto ready_info = opts.ready_info.value_or(
+                    ShaderV2::MakeCanonicalReadyInfo(profile));
                 ShaderV2::GplStateCache::Global().SaveIfDirty(
                     ShaderV2::GplStateCache::DefaultPath(),
                     ShaderV2::MakeDefaultGplStateCacheKey(ready_info, &profile,

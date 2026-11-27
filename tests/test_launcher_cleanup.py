@@ -34,6 +34,11 @@ class LauncherCleanupTests(unittest.TestCase):
 
     def test_shader_precompile_gpl_env_mapping(self):
         base = dict(common.DEFAULTS)
+        self.assertEqual(base.get("shader_precompile_gpl"), "sync")
+        env_default = common.game_environment(base)
+        self.assertEqual(env_default.get("BB_SHADER_PRECOMPILE_GPL"), "1")
+        self.assertEqual(env_default.get("BB_SHADER_PRECOMPILE_SYNC"), "1")
+
         env_async = common.game_environment({**base, "shader_precompile_gpl": "async"})
         self.assertEqual(env_async.get("BB_SHADER_PRECOMPILE_GPL"), "1")
         self.assertEqual(env_async.get("BB_SHADER_PRECOMPILE_SYNC"), "0")
