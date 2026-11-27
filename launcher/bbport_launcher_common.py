@@ -453,9 +453,17 @@ def game_environment(s):
         env["BB_DRAW_PIPE"] = s["draw_pipe"]
     if s["mangohud"]:
         env["MANGOHUD"] = "1"
-        # Its default lines and the game's RAM and VRAM (a MANGOHUD_CONFIG of the user's wins;
-        # set, it takes the config file's place).
-        env.setdefault("MANGOHUD_CONFIG", "fps,frametime,frame_timing,gpu_stats,cpu_stats,ram,vram")
+        # Respect the user's global MangoHud config if present; otherwise fall back to a
+        # preset with per-core CPU load (`core_load`).
+        xdg_cfg = Path(env.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+        has_global_cfg = bool(env.get("MANGOHUD_CONFIGFILE")) or any(
+            p.is_file() for p in (xdg_cfg / "MangoHud" / "MangoHud.conf", Path("/etc/MangoHud.conf"))
+        )
+        if not has_global_cfg:
+            env.setdefault(
+                "MANGOHUD_CONFIG",
+                "fps,frametime,frame_timing,gpu_stats,cpu_stats,core_load,ram,vram",
+            )
     if s["frame_stats"]:
         env["BB_FRAME_STATS"] = "1"
     if s.get("save_log"):
