@@ -575,7 +575,7 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         # Rows whose subtitle shows a state (a path, a device): the description is a tooltip.
         stateful = {"game_dir", "update_dir", "user_dir", "gpu", "gamepad", "display"}
         for section in SETTINGS_SCHEMA["sections"]:
-            for item in section["items"]:
+            for item in section.get("items", []):
                 row = rows.get(item["key"])
                 text = schema_text(item.get("description", {}))
                 if row is None or not text:
