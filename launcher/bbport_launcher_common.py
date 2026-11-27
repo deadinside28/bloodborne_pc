@@ -201,6 +201,7 @@ DEFAULTS = {
     "fps_mode": "uncap",
     "fps_limit": 0,
     "draw_pipe": "",
+    "shader_precompile_gpl": "async",
     "mangohud": False,
     "frame_stats": False,
     "save_log": False,
@@ -449,8 +450,17 @@ def game_environment(s):
     env["BB_FPS"] = s["fps_mode"]
     if s["fps_limit"] > 0:
         env["BB_FPS_LIMIT"] = str(s["fps_limit"])
-    if s["draw_pipe"]:
+    if s.get("draw_pipe"):
         env["BB_DRAW_PIPE"] = s["draw_pipe"]
+    gpl_mode = s.get("shader_precompile_gpl", "async")
+    if gpl_mode == "off":
+        env["BB_SHADER_PRECOMPILE_GPL"] = "0"
+    elif gpl_mode == "sync":
+        env["BB_SHADER_PRECOMPILE_GPL"] = "1"
+        env["BB_SHADER_PRECOMPILE_SYNC"] = "1"
+    else:
+        env["BB_SHADER_PRECOMPILE_GPL"] = "1"
+        env["BB_SHADER_PRECOMPILE_SYNC"] = "0"
     if s["mangohud"]:
         env["MANGOHUD"] = "1"
         # Respect the user's global MangoHud config if present; otherwise fall back to a
@@ -594,11 +604,12 @@ SETTINGS_SCHEMA = json.loads((Path(__file__).resolve().parent / "settings_schema
 # The sections with items for Linux (the Windows launcher's Online section is its own here: the
 # Online page).
 LINUX_SECTIONS = [section for section in SETTINGS_SCHEMA["sections"]
-                  if any("linux" in item.get("platforms", ["linux"]) for item in section["items"])]
+                  if section["id"] == "about" or any("linux" in item.get("platforms", ["linux"]) for item in section.get("items", []))]
 SECTION_ICONS = {"game": "input-gaming-symbolic", "display": "video-display-symbolic",
                  "graphics": "applications-graphics-symbolic", "effects": "weather-clear-night-symbolic",
                  "performance": "power-profile-performance-symbolic", "controls": "input-keyboard-symbolic",
-                 "mods": "folder-symbolic", "developer": "utilities-system-monitor-symbolic"}
+                 "mods": "folder-symbolic", "developer": "utilities-system-monitor-symbolic",
+                 "about": "help-about-symbolic"}
 
 
 def schema_text(texts):
@@ -743,3 +754,55 @@ class FolderList:
     def add(self, key, row):
         self.group.add(row)
         self.rows.append((key, row))
+
+
+_CONTRIBUTOR_LINE_RE = re.compile(
+    r'^\s*\{\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*\}\s*,?\s*$'
+)
+
+_FALLBACK_CONTRIBUTORS = (
+    ("deadinside28", "deadinside28", "Project author and maintainer: PS4/Orbis compatibility runtime, shader translator v2, libGnm, command processor, renderer, upscalers, tools and build", "bine and bbport (GitHub deadinside28)"),
+    ("georgemoralis", "George Moralis", "shadPS4 project lead; Orbis HLE and GPU foundations", "shadPS4 Emulator Project (GPL-2.0-or-later)"),
+    ("diegolix29", "diegolix29 (Diegolix29)", "Bloodborne-specific GPU, shader and audio workarounds; shadPS4 Bloodborne fork (BBFork)", "BBFork / shadPS4 Bloodborne fork"),
+    ("ReinUsesLisp", "Rodrigo (ReinUsesLisp)", "sirit SPIR-V emitter; yuzu/Skyline video_core buffer and texture cache concepts", "sirit, yuzu, Skyline"),
+    ("CLS_AMG", "CLS_AMG", "BBSC (Bloodborne Seamless Co-op)", "BBSC (GPL-2.0-or-later)"),
+    ("droogie", "droogie/bbhost contributors", "The Hunter's Dream backend", "droogie/bbhost (GPL-3.0-or-later)"),
+)
+
+
+def parse_contributors_header(path):
+    """Parse kBineContributors[] entries from gpu/shim/bbport_contributors.h."""
+    entries = []
+    in_array = False
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if "kBineContributors[]" in line:
+            in_array = True
+            continue
+        if in_array:
+            if line.strip().startswith("};"):
+                break
+            m = _CONTRIBUTOR_LINE_RE.match(line)
+            if m:
+                entries.append({
+                    "handle": m.group(1),
+                    "name": m.group(2),
+                    "scope": m.group(3),
+                    "origin": m.group(4),
+                })
+    return entries
+
+
+def load_contributors(port_dir=PORT_DIR):
+    """Return contributor/upstream entries from bbport_contributors.h, with a built-in fallback."""
+    header = Path(port_dir) / "gpu" / "shim" / "bbport_contributors.h"
+    if header.is_file():
+        try:
+            parsed = parse_contributors_header(header)
+            if parsed:
+                return parsed
+        except OSError:
+            pass
+    return [
+        {"handle": h, "name": n, "scope": s, "origin": o}
+        for h, n, s, o in _FALLBACK_CONTRIBUTORS
+    ]

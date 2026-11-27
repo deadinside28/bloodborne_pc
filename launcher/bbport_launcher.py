@@ -479,14 +479,43 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         sec["performance"].add(frames)
 
         perf = Adw.PreferencesGroup(title=tr("Задержка и конвейер"))
-        self.pipe_row = combo_row(
-            tr("Двухстадийный конвейер GPU"),
-            tr("Быстрее на 20–30%; при нестабильности выключите"), DRAW_PIPE,
-            self.settings["draw_pipe"])
         perf.add(self.low_latency_row)
-        perf.add(self.pipe_row)
         sec["performance"].add(perf)
         sec["performance"].add(mode)
+
+        shaders_grp = Adw.PreferencesGroup(title=tr("Шейдеры"))
+        self.shader_precompile_row = combo_row(
+            tr("Прекомпиляция шейдеров (GPL)"),
+            tr("Предварительная компиляция графических пайплайнов (VK_EXT_graphics_pipeline_library) для уменьшения статтеров."),
+            [
+                (tr("Фоновая (по умолчанию)"), "async"),
+                (tr("Дождаться при запуске"), "sync"),
+                (tr("Выключена"), "off"),
+            ],
+            self.settings.get("shader_precompile_gpl", "async"),
+        )
+        shaders_grp.add(self.shader_precompile_row)
+        sec["performance"].add(shaders_grp)
+
+        about_info = Adw.PreferencesGroup(title=tr("О проекте"))
+        ver_file = PORT_DIR / "VERSION"
+        ver_str = ver_file.read_text().strip() if ver_file.is_file() else "dev"
+        about_info.add(Adw.ActionRow(title="bbport", subtitle=tr("Нативный порт Bloodborne (CUSA03173, 1.09) для Linux и Windows")))
+        about_info.add(Adw.ActionRow(title=tr("Версия"), subtitle=ver_str))
+        about_info.add(Adw.ActionRow(title=tr("Лицензия"), subtitle="GPL-3.0-or-later + Mod Exception"))
+        repo_row = Adw.ActionRow(title=tr("Страница проекта"), subtitle="https://github.com/deadinside28/bbport")
+        repo_btn = Gtk.Button(label=tr("Открыть"), valign=Gtk.Align.CENTER)
+        repo_btn.connect("clicked", lambda *_: open_url("https://github.com/deadinside28/bbport"))
+        repo_row.add_suffix(repo_btn)
+        about_info.add(repo_row)
+        sec["about"].add(about_info)
+
+        contrib_grp = Adw.PreferencesGroup(title=tr("Контрибьюторы и upstream-проекты"))
+        for entry in load_contributors():
+            title = entry["name"] if entry["name"] == entry["handle"] else f"{entry['name']} ({entry['handle']})"
+            subtitle = f"{entry['scope']} — {entry['origin']}"
+            contrib_grp.add(Adw.ActionRow(title=title, subtitle=subtitle))
+        sec["about"].add(contrib_grp)
 
         dev = Adw.PreferencesGroup(title=tr("Для разработчика"))
         self.mangohud_row = Adw.SwitchRow(title="MangoHud", active=self.settings["mangohud"])
@@ -535,7 +564,7 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
             "object_motion": self.motion_row, "vbao": self.vbao_row,
             "frame_generation": self.frame_gen_row, "show_fps": self.show_fps_row,
             "fps_mode": self.fps_row, "fps_limit": self.limit_row, "low_latency": self.low_latency_row,
-            "gpu": self.gpu_row, "draw_pipe": self.pipe_row, "gamepad": self.gamepad_row,
+            "gpu": self.gpu_row, "shader_precompile_gpl": self.shader_precompile_row, "gamepad": self.gamepad_row,
             "mouse_look": self.mouse_look_row, "mouse_sensitivity": self.mouse_sensitivity_row,
             "mouse_invert_y": self.mouse_invert_row, "mouse_invert_x": self.mouse_invert_x_row, "button_prompts": self.prompts_row,
             "mods_enabled": self.mods_enabled_row, "mangohud": self.mangohud_row,
@@ -894,7 +923,7 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         s["hdr"] = self.hdr_row.get_active()
         s["fps_mode"] = combo_value(self.fps_row)
         s["fps_limit"] = int(self.limit_row.get_value())
-        s["draw_pipe"] = combo_value(self.pipe_row)
+        s["shader_precompile_gpl"] = combo_value(self.shader_precompile_row)
         s["mangohud"] = self.mangohud_row.get_active()
         s["frame_stats"] = self.stats_row.get_active()
         s["save_log"] = self.save_log_row.get_active()

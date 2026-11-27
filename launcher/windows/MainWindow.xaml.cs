@@ -33,7 +33,7 @@ public partial class MainWindow : Window
     {
         ["game"] = "", ["display"] = "", ["graphics"] = "", ["effects"] = "",
         ["performance"] = "", ["controls"] = "", ["mods"] = "", ["developer"] = "",
-        ["log"] = "", ["trophies"] = "\uE734", ["online"] = "\uE774",
+        ["log"] = "", ["trophies"] = "\uE734", ["online"] = "\uE774", ["about"] = "\uE946",
     };
 
     private static readonly Dictionary<string, (string Ru, string En)> Texts = new()
@@ -162,9 +162,9 @@ public partial class MainWindow : Window
         Sections.Items.Clear();
         foreach (var section in store.Schema["sections"]!.AsArray().Select(s => s!.AsObject()))
         {
-            if (!section["items"]!.AsArray().Any(item => Store.OnWindows(item!.AsObject())))
-                continue;
             var id = (string)section["id"]!;
+            if (id != "about" && !(section["items"]?.AsArray().Any(item => Store.OnWindows(item!.AsObject())) ?? false))
+                continue;
             Sections.Items.Add(SectionEntry(id, S(section["title"])));
         }
         Sections.Items.Add(SectionEntry("trophies", TT("trophies"))); // Trophies.cs
@@ -242,12 +242,63 @@ public partial class MainWindow : Window
     private bool Visible(JsonObject item) =>
         item["visible_when"] is not JsonObject when || store.Get((string)when["key"]!) == (string?)when["value"];
 
+    private void BuildAboutSection()
+    {
+        var verFile = Path.Combine(Store.PackageDir, "VERSION");
+        var ver = File.Exists(verFile) ? File.ReadAllText(verFile).Trim() : "dev";
+        void AddCard(string title, string subtitle)
+        {
+            var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+            panel.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            if (!string.IsNullOrEmpty(subtitle))
+                panel.Children.Add(new TextBlock { Text = subtitle, Opacity = 0.78, TextWrapping = TextWrapping.Wrap });
+            Items.Children.Add(panel);
+        }
+        AddCard("bbport " + ver, "GPL-3.0-or-later + Mod Exception");
+        AddCard("https://github.com/deadinside28/bbport", "Bloodborne native port (CUSA03173, 1.09)");
+
+        var header = Path.Combine(Store.PackageDir, "gpu", "shim", "bbport_contributors.h");
+        var contributors = new List<(string Name, string Scope, string Origin)>();
+        if (File.Exists(header))
+        {
+            var inArray = false;
+            var rx = new System.Text.RegularExpressions.Regex(@"^\s*\{\s*""([^""]*)""\s*,\s*""([^""]*)""\s*,\s*""([^""]*)""\s*,\s*""([^""]*)""\s*\}\s*,?\s*$");
+            foreach (var line in File.ReadLines(header))
+            {
+                if (line.Contains("kBineContributors[]")) { inArray = true; continue; }
+                if (!inArray) continue;
+                if (line.TrimStart().StartsWith("};")) break;
+                var m = rx.Match(line);
+                if (m.Success)
+                {
+                    var handle = m.Groups[1].Value;
+                    var name = m.Groups[2].Value;
+                    var display = name == handle ? name : $"{name} ({handle})";
+                    contributors.Add((display, m.Groups[3].Value, m.Groups[4].Value));
+                }
+            }
+        }
+        if (contributors.Count == 0)
+        {
+            contributors.Add(("deadinside28", "Project author and maintainer", "bine and bbport (GitHub deadinside28)"));
+            contributors.Add(("George Moralis (georgemoralis)", "shadPS4 project lead; Orbis HLE and GPU foundations", "shadPS4 Emulator Project (GPL-2.0-or-later)"));
+            contributors.Add(("diegolix29 (Diegolix29)", "Bloodborne-specific GPU, shader and audio workarounds", "BBFork / shadPS4 Bloodborne fork"));
+        }
+        foreach (var (name, scope, origin) in contributors)
+            AddCard(name, $"{scope} — {origin}");
+    }
+
     private void BuildSection(JsonObject section)
     {
         shownSection = section;
         Items.Children.Clear();
         switches.Clear();
         dependents.Clear();
+        if ((string)section["id"]! == "about")
+        {
+            BuildAboutSection();
+            return;
+        }
         string? group = null;
         foreach (var item in section["items"]!.AsArray().Select(i => i!.AsObject()).Where(Store.OnWindows).Where(Visible))
         {

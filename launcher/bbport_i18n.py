@@ -1783,6 +1783,68 @@ def language():
     return _language
 
 
+EN.update({
+    "Шейдеры": "Shaders",
+    "Прекомпиляция шейдеров (GPL)": "Shader precompilation (GPL)",
+    "Предварительная компиляция графических пайплайнов (VK_EXT_graphics_pipeline_library) для уменьшения статтеров.": "Precompile graphics pipelines (VK_EXT_graphics_pipeline_library) to reduce shader compilation stutters.",
+    "Фоновая (по умолчанию)": "Background (default)",
+    "Дождаться при запуске": "Wait at startup",
+    "Выключена": "Off",
+    "О проекте": "About",
+    "Нативный порт Bloodborne (CUSA03173, 1.09) для Linux и Windows": "Native Bloodborne port (CUSA03173, 1.09) for Linux and Windows",
+    "Версия": "Version",
+    "Лицензия": "License",
+    "Страница проекта": "Project page",
+    "Открыть": "Open",
+    "Контрибьюторы и upstream-проекты": "Contributors and upstream projects",
+})
+PT_BR.update({
+    "Шейдеры": "Shaders",
+    "Прекомпиляция шейдеров (GPL)": "Pré-compilação de shaders (GPL)",
+    "Предварительная компиляция графических пайплайнов (VK_EXT_graphics_pipeline_library) для уменьшения статтеров.": "Pré-compila pipelines gráficos (VK_EXT_graphics_pipeline_library) para reduzir travamentos.",
+    "Фоновая (по умолчанию)": "Em segundo plano (padrão)",
+    "Дождаться при запуске": "Aguardar ao iniciar",
+    "Выключена": "Desativada",
+    "О проекте": "Sobre",
+    "Нативный порт Bloodborne (CUSA03173, 1.09) для Linux и Windows": "Porte nativo de Bloodborne (CUSA03173, 1.09) para Linux e Windows",
+    "Версия": "Versão",
+    "Лицензия": "Licença",
+    "Страница проекта": "Página do projeto",
+    "Открыть": "Abrir",
+    "Контрибьюторы и upstream-проекты": "Contribuidores e projetos upstream",
+})
+ZH_CN.update({
+    "Шейдеры": "着色器",
+    "Прекомпиляция шейдеров (GPL)": "着色器预编译 (GPL)",
+    "Предварительная компиляция графических пайплайнов (VK_EXT_graphics_pipeline_library) для уменьшения статтеров.": "预编译图形管线 (VK_EXT_graphics_pipeline_library) 以减少着色器编译卡顿。",
+    "Фоновая (по умолчанию)": "后台（默认）",
+    "Дождаться при запуске": "启动时等待完成",
+    "Выключена": "关闭",
+    "О проекте": "关于",
+    "Нативный порт Bloodborne (CUSA03173, 1.09) для Linux и Windows": "面向 Linux 和 Windows 的 Bloodborne 原生移植版 (CUSA03173, 1.09)",
+    "Версия": "版本",
+    "Лицензия": "许可证",
+    "Страница проекта": "项目主页",
+    "Открыть": "打开",
+    "Контрибьюторы и upstream-проекты": "贡献者与上游项目",
+})
+FR_FR.update({
+    "Шейдеры": "Shaders",
+    "Прекомпиляция шейдеров (GPL)": "Précompilation des shaders (GPL)",
+    "Предварительная компиляция графических пайплайнов (VK_EXT_graphics_pipeline_library) для уменьшения статтеров.": "Précompile les pipelines graphiques (VK_EXT_graphics_pipeline_library) pour réduire les saccades.",
+    "Фоновая (по умолчанию)": "Arrière-plan (par défaut)",
+    "Дождаться при запуске": "Attendre au démarrage",
+    "Выключена": "Désactivée",
+    "О проекте": "À propos",
+    "Нативный порт Bloodborne (CUSA03173, 1.09) для Linux и Windows": "Portage natif de Bloodborne (CUSA03173, 1.09) pour Linux et Windows",
+    "Версия": "Version",
+    "Лицензия": "Licence",
+    "Страница проекта": "Page du projet",
+    "Открыть": "Ouvrir",
+    "Контрибьюторы и upstream-проекты": "Contributeurs et projets en amont",
+})
+
+
 def tr(text):
     if _language == "en":
         return EN.get(text, text)
