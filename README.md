@@ -511,6 +511,11 @@ Tests: `bash build.sh --test`, `python3 -m unittest discover -s tests`, and
   Snapdragon 8 Gen 2 and 8 Elite).
 - [bloodborne-native/bloodborne-mac](https://github.com/bloodborne-native/bloodborne-mac):
   Bloodborne running natively on Apple Silicon, a macOS app built on bbport and shadPS4.
+- [dawn0x36/bloodborne-save-surgery](https://github.com/dawn0x36/bloodborne-save-surgery): a
+  community toolchain (and agent skill) for the port's plaintext saves: boss and event flag
+  read/write, flag-region anchoring for deep saves, position transplant out of "save loads
+  forever" softlocks, and rescue playbooks (backup000N rollback, state inheritance from
+  reference saves). Python 3 / Node.js, no dependencies, MIT.
 
 ## Credits and licenses
 
