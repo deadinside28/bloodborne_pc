@@ -255,7 +255,7 @@ public partial class MainWindow : Window
             Items.Children.Add(panel);
         }
         AddCard("bbport " + ver, "GPL-3.0-or-later + Mod Exception");
-        AddCard("https://github.com/deadinside28/bbport", "Bloodborne native port (CUSA03173, 1.09)");
+        AddCard("https://github.com/deadinside28/bloodborne_pc", "Bloodborne native port (CUSA03173, 1.09)");
     }
 
     private void BuildSection(JsonObject section)
