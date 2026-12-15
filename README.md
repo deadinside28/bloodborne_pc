@@ -23,11 +23,17 @@ bbport is the counterpart of Wine + DXVK for a single game: *Bloodborne* for Pla
 > share the same executable.
 > This project is not affiliated with Sony Interactive Entertainment, FromSoftware or AMD.
 
-**Status: experimental, playable.** The game boots, loads saves and plays (the Hunter's Dream
+**Status: experimental, playable (`0.8-pre1` — testing pre-release).** The game boots, loads saves and plays (the Hunter's Dream
 and several areas of Yharnam were played with it) with sound, gamepad and saving.
 A full play-through has not been verified. Tested thoroughly: AMD Radeon RX 7800 XT (Linux with
 Mesa/RADV, and Windows 11), the Steam Deck; on Windows also two laptops with NVIDIA GTX 1050 and
 GeForce 930MX; other NVIDIA and Intel GPUs by players.
+
+> **Testing pre-release (`0.8-pre1`):** this branch carries the major graphics-stack upgrade ported
+> from `bine` — the **v2 shader translator**, **V2Ready** bindless pipeline path, and **full GPL
+> shader precompilation** (`VK_EXT_graphics_pipeline_library` + `ShaderScanner`). The first launch
+> builds the GPL shader cache once (configurable in *Launcher → Performance → Shaders*); subsequent
+> launches reuse the warmed cache. Please report regressions on Discord with logs.
 
 ## Highlights
 
@@ -115,9 +121,10 @@ GeForce 930MX; other NVIDIA and Intel GPUs by players.
   screen-space reflections, the intro, free camera and the debug menu need a restart.
 - **Overlay menu** (Insert, or hold L3+R3), styled like the game's dialogs: everything above plus the
   advanced settings, with gamepad, keyboard and mouse.
-- **Shaders before you play.** A pack of shader recipes from players' caches (655 programs, 1149
-  pipelines) is compiled in the background at start, and the cache survives updates: a repeat
-  session compiles nothing.
+- **Shaders before you play (GPL precompilation).** In `0.8-pre1`, `ShaderScanner` scans the game's
+  shaders and precompiles graphics pipeline libraries (`VK_EXT_graphics_pipeline_library`) on startup
+  (sync by default, or background/off in *Launcher → Performance → Shaders*). Combined with the v2
+  shader translator and persistent SPIR-V/driver cache, repeat sessions compile virtually nothing.
 - **Launchers:** GTK4 on Linux, WPF in the Windows 11 style on Windows (both with sections and
   descriptions); an **AppImage** for Linux and the Steam Deck, the same as a **folder**
   (`tar.zst`, `Bloodborne.sh`), a **zip** for Windows.

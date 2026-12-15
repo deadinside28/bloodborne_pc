@@ -256,36 +256,6 @@ public partial class MainWindow : Window
         }
         AddCard("bbport " + ver, "GPL-3.0-or-later + Mod Exception");
         AddCard("https://github.com/deadinside28/bbport", "Bloodborne native port (CUSA03173, 1.09)");
-
-        var header = Path.Combine(Store.PackageDir, "gpu", "shim", "bbport_contributors.h");
-        var contributors = new List<(string Name, string Scope, string Origin)>();
-        if (File.Exists(header))
-        {
-            var inArray = false;
-            var rx = new System.Text.RegularExpressions.Regex(@"^\s*\{\s*""([^""]*)""\s*,\s*""([^""]*)""\s*,\s*""([^""]*)""\s*,\s*""([^""]*)""\s*\}\s*,?\s*$");
-            foreach (var line in File.ReadLines(header))
-            {
-                if (line.Contains("kBineContributors[]")) { inArray = true; continue; }
-                if (!inArray) continue;
-                if (line.TrimStart().StartsWith("};")) break;
-                var m = rx.Match(line);
-                if (m.Success)
-                {
-                    var handle = m.Groups[1].Value;
-                    var name = m.Groups[2].Value;
-                    var display = name == handle ? name : $"{name} ({handle})";
-                    contributors.Add((display, m.Groups[3].Value, m.Groups[4].Value));
-                }
-            }
-        }
-        if (contributors.Count == 0)
-        {
-            contributors.Add(("deadinside28", "Project author and maintainer", "bine and bbport (GitHub deadinside28)"));
-            contributors.Add(("George Moralis (georgemoralis)", "shadPS4 project lead; Orbis HLE and GPU foundations", "shadPS4 Emulator Project (GPL-2.0-or-later)"));
-            contributors.Add(("diegolix29 (Diegolix29)", "Bloodborne-specific GPU, shader and audio workarounds", "BBFork / shadPS4 Bloodborne fork"));
-        }
-        foreach (var (name, scope, origin) in contributors)
-            AddCard(name, $"{scope} — {origin}");
     }
 
     private void BuildSection(JsonObject section)

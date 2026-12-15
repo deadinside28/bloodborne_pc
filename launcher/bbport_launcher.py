@@ -42,12 +42,17 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         self.section_titles = {}
         self.sidebar = Gtk.ListBox(css_classes=["navigation-sidebar"])
         self.sidebar_rows = {}
-        pages = [(section["id"], schema_text(section["title"]), SECTION_ICONS[section["id"]], page,
-                  schema_text(section.get("description", {})))
-                 for section, page in zip(LINUX_SECTIONS, self.build_settings_page())]
+        settings_pages = [
+            (section["id"], schema_text(section["title"]), SECTION_ICONS[section["id"]], page,
+             schema_text(section.get("description", {})))
+            for section, page in zip(LINUX_SECTIONS, self.build_settings_page())
+        ]
+        about_pages = [p for p in settings_pages if p[0] == "about"]
+        pages = [p for p in settings_pages if p[0] != "about"]
         pages.append(("trophies", tr("Трофеи"), "starred-symbolic", self.build_trophies_page(), ""))
         pages.append(("online", tr("Онлайн"), "network-workgroup-symbolic", self.build_online_page(), ""))
         pages.append(("log", tr("Журнал"), "utilities-terminal-symbolic", self.build_log_page(), ""))
+        pages.extend(about_pages)
         for name, title, icon, page, description in pages:
             if description and isinstance(page, Adw.PreferencesPage):
                 page.set_description(description)
@@ -509,13 +514,6 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         repo_row.add_suffix(repo_btn)
         about_info.add(repo_row)
         sec["about"].add(about_info)
-
-        contrib_grp = Adw.PreferencesGroup(title=tr("Контрибьюторы и upstream-проекты"))
-        for entry in load_contributors():
-            title = entry["name"] if entry["name"] == entry["handle"] else f"{entry['name']} ({entry['handle']})"
-            subtitle = f"{entry['scope']} — {entry['origin']}"
-            contrib_grp.add(Adw.ActionRow(title=title, subtitle=subtitle))
-        sec["about"].add(contrib_grp)
 
         dev = Adw.PreferencesGroup(title=tr("Для разработчика"))
         self.mangohud_row = Adw.SwitchRow(title="MangoHud", active=self.settings["mangohud"])
