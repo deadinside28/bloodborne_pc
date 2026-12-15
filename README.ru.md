@@ -1,3 +1,9 @@
+<p align="left">
+  <a href="https://discord.gg/hgdauHFrM">
+    <img src="https://img.shields.io/badge/Discord-%D0%9D%D0%B0%D1%88%20%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Наш Discord-сервер" height="36" />
+  </a>
+</p>
+
 ДАННЫЙ ПРОЕКТ НЕ ИМЕЕТ ОТНОШЕНИЯ К SHADPS4. ВСЕ ВОПРОСЫ, СВЯЗАННЫЕ С ЭТИМ ПРОЕКТОМ - ПИШИТЕ НА ДИСКОРД СЕРВЕР https://discord.gg/hgdauHFrM, А НЕ НА СЕРВЕР SHADPS4
 
 # bbport — нативный порт Bloodborne для Linux и Windows
