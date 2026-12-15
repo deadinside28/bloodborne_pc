@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne hooks (gpu/games/bloodborne/hooks*.cpp): what their files share. The detours'
 // stub page and its helpers, the sites Install reports, the flags OnTrap and Install read, and
 // the Install* functions each file defines. Only those files include it. Shared state is

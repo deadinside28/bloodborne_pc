@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: resource declarations. The temporary ABI v2 layout is set 0 and
 // binding = plan slot for every buffer, image and sampler. SGPR entry values come from a
 // storage buffer at the reserved binding 65535; it is not a plan resource and only stands in for

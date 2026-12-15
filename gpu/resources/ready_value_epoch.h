@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: epochs and the registration memo of the Ready by-value registry. The pure derivation
 // (spec key, bindless kind, null) never goes stale. A memo of the GPU table registration is
 // valid only while every input the table's answer depends on is unchanged: the image-table

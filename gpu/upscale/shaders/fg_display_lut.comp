@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: frame generation interpolates the game's finished frame before its display pass, which
 // sends each byte through a curve (Bloodborne: the brightness setting and colour grading, a LUT
 // texture with one row per byte). The generated frames went to the screen without it: darker and

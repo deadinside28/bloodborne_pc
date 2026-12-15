@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the pipeline cache after an update (shader_rebuild.h). A build whose shader
 // compiler writes other SPIR-V (PipelineStore::ShaderBinaryVersion) used to clear the cache: the
 // first session after every update compiled each shader again while the game ran. The cache

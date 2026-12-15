@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: VOPC/VOP3 compares. The compare is a varying u1 per lane; Ballot
 // turns it into the uniform VCC/SGPR mask. V_CMPX additionally masks with EXEC and writes EXEC.
 #include <string_view>

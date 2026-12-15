@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport textures: copies between images that Vulkan cannot copy directly, drawn with a
 // full-screen triangle: a color image holding one sample per channel into a multisampled depth
 // image, and between images of different sample counts.

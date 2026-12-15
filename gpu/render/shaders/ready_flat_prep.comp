@@ -1,6 +1,6 @@
 #version 450
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_GPU_FLAT_PREP: build one Ready draw's row from the pipeline plan, the draw's input
 // record and the Set 2 page/image/sampler tables. The row is ReadyGpuDrawRow (single stage) or
 // ReadyGpuMultiDrawRow (BB_V2_READY_GEOM_TESS): flat roots and V# slots first, then user data and

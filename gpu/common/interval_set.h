@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: a set of disjoint [start, end) ranges kept sorted in one array. An interval type may
 // carry data (Backing: memory and offset); it says which neighbours may merge into one interval
 // (CanMergeWith) and how to cut a piece out of itself (SubRange). Adding a range over existing

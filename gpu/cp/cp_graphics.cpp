@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport cp: graphics submissions: the draw command buffer with the indirect buffers it calls,
 // and the constant engine's buffer beside it.
 

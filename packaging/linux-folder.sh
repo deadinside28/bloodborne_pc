@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Builds dist/Bloodborne-bbport-<version>-linux-x86_64.tar.zst: the AppImage's content as a folder
 # (run packaging/appimage.sh first), for players who want the files open:
 #   Bloodborne.sh          opens the launcher (arguments go through: --play starts the game)

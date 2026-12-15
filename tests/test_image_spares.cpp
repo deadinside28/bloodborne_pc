@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: spare images (gpu/textures/image_spares.h) on a real GPU. The GPU is kept busy (buffer
 // fills, as during an area load), and the texture cache's kind of images is made on this thread:
 // first each created, allocated and bound here, then taken from the spares the spare thread made.

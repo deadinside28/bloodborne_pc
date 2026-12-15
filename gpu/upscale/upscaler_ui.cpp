@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport: the UI drawn at the output resolution over the upscaled scene (its target and depth,
 // and the frames without an upscaler). Split out of vk_temporal_upscaler.cpp (2026-10-26).

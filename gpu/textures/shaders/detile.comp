@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport textures: converts a surface between the GPU's tiled layout and a linear one, one texel
 // per invocation over all levels (TILER: linear to tiled, else tiled to linear). The addressing is
 // that of AMD's addrlib for GCN: texels interleaved within 8x8 micro tiles, micro tiles spread

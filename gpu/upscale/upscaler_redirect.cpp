@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport: the scene drawn at the render resolution: color, depth and sampled targets redirected
 // to the reduced-size proxies, the display pass, and frame generation's capture and interpolation.

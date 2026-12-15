@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the V#s of the draw being selected. The pipeline selection compares a stage's
 // specialization against the draw's resources (StageSpecialization::Matches) and so resolves
 // every buffer's and vertex attribute's V# from the flattened user data; the constant ring's

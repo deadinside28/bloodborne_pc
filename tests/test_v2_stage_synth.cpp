@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Tests V2FrontEndCache (insert, hit, stage/subgroup isolation, multi-threading, LRU eviction)
 // and game-agnostic canonical StageInfo synthesis (v2_stage_synth) + SPIR-V validation on
 // synthetic VS, VS+FetchShader, PS (VINTRP + MRT + FragCoord), and CS GCN programs.

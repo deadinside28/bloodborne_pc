@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the whole translation chain (decode, CFG, structure, IR, plan, SPIR-V) as
 // one call. The shadow mode and the runtime adapter must run exactly the same steps, otherwise a
 // program the shadow validated is not the program the game would bind.

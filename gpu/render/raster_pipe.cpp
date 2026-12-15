@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: Rasterizer, the two-stage draw pipeline: stage A (GPU command thread) packs each draw
 // (dirty registers, user data, constants) and stage B (draw recording thread) records it.
 

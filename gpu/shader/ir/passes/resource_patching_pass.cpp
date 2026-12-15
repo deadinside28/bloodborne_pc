@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Turns the discovered resource uses into bindings: each distinct sharp (with its post
 // operation) becomes a buffer, image or sampler resource of the shader, and the instructions
 // take the binding index instead of the sharp. Then their operands are rewritten for the host:

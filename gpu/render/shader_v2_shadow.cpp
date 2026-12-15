@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 8: BB_SHADER_V2=shadow. The game compiles a program with the old
 // translator; this runs the same guest code through v2/decode, cfg, ir, plan and spirv with the
 // draw's export map, validates the module and throws it away. Counters answer one question:

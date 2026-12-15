@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport vulkan: how the port uses Vulkan-Hpp: functions loaded at run time, aggregate structs
 // (designated initializers), results returned instead of exceptions; VMA with dynamic functions.
 #pragma once

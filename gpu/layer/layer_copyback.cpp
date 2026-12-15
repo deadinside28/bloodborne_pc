@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport BB_LAYER_MEMORY: GPU data back into the game's memory (copy-back), the CPU read
 // probes and read traps, queued promotions and volatile blocks. Split out of

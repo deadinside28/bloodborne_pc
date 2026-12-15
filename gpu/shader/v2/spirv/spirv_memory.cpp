@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: typed memory, EXP and VINTRP. Buffers are storage buffers at
 // their plan slot; the V# base is the binding base, so the shader address is the GCN in-buffer
 // offset (element offset, voffset, soffset and index*stride). Images use a separate sampled image

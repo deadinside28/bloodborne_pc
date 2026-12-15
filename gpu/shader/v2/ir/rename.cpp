@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: SSA renaming. Values live in per-variable stacks; walking the
 // dominator tree pushes definitions and restores the stack at block exit, and every edge
 // records the current value into the successor's phi.

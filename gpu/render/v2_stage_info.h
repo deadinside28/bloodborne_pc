@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, render slice: the shader metadata the renderer reads (Shader::Info) built
 // from the v2 front end instead of the legacy translator. PipelineCache keeps one Info per
 // program: the draw gate (ShaderV2::PairCompatible, StageImagesCompatible), the pipeline key

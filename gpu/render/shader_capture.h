@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: BB_SHADER_CAPTURE=<dir> records every shader compilation the game makes: its
 // inputs (the program, user data, runtime info, profile, bindings, and the guest memory the
 // compiler reads: fetch shaders, vertex buffer descriptors) and its outputs (SPIR-V, the shader

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_PLAIN_UPGRADE: a cached plain selection re-asks the Ready admission when a Ready
 // variant for one of its stages was published after the selection was remembered. Without it a
 // plain pipeline chosen while the scan had no admission for its stages keeps drawing on the old

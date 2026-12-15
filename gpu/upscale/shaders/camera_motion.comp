@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: camera motion vectors from depth and the current/previous camera (Bloodborne's scene
 // constants, see docs/upscaler.md). DEBUG_OVERLAY blends them as colors into the frame.
 #version 450

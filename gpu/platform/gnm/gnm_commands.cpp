@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the Gnm driver's command writers. The game reserves exactly the space the console
 // driver uses for each call and checks the result, so sizes, argument checks and padding are the
 // console's: a NOP fills what a packet leaves of its reservation (its first dword zeroed, the rest

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "upscale/vk_fsr4.h"
 #include "shim/bb_env.h"
 #include "bbport_toggles.h"

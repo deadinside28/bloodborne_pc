@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: state the parts of BufferCache share (buffer_cache.cpp, buffer_readback.cpp,
 // buffer_residency.cpp, buffer_write_tracking.cpp, buffer_maintain.cpp, buffer_sync.cpp). Only
 // those files include it. Everything here is `inline`: one instance in the whole program, and the

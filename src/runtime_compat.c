@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* Calls of Bloodborne's that need no work here: memory locking and syncing hints, libc's
  * per-module finalizer hook (the runtime runs the game's exit handlers itself). The entries other
  * games needed (event flags, time zones, dialogs and PSN services Bloodborne does not use) are in

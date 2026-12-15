@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The launcher's GPU choice: kept by name, passed to the game as its index (BB_GPU_ID)."""
 from paths import ROOT
 import importlib.util

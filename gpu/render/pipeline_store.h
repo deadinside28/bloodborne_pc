@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the pipeline cache on disk (render/blob_store.h). Every translated permutation
 // is stored as its SPIR-V ("<program hash>_<index>") and its metadata (the specialization and
 // Info, by permutation hash); every pipeline as its key and what recreating it needs. At start

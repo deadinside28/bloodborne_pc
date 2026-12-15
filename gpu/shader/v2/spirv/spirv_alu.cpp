@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: SSA ALU -> SPIR-V. Subgroup-uniform values are ordinary SSA
 // values (no broadcast is inserted); per-lane values are plain SPIR-V scalars. Lane operations
 // use the subgroup group instructions, and the GCN 64-lane ballot is two words of the 128-bit

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """FSR 4.1.2 from AMD's driver DLL (amdxcffx64.dll, Adrenalin 26.10.1+), one model at a time.
 
     driver_model.py info <amdxcffx64.dll>

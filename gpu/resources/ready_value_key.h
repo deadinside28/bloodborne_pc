@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the by-value keys of the Ready T#/S# registry. A key is the resolved descriptor's raw
 // words plus every plan-side input the Ready specialization reads (usage, sampler edits,
 // force-degamma). The expected spec key is not a key input: the derivation does not depend on it.

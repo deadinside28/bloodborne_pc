@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: eliminate Op::Ballot and 64-bit mask combinators for per-lane predicates
 // whose transitive uses are all local (LaneMask, LaneSelect).
 #pragma once

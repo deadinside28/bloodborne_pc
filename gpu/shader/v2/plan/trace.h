@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 4: symbolic provenance of a descriptor dword. The planner walks
 // the SSA def-use chain from a V#/T#/S# dword back to user data: an entry SGPR is a user-data
 // root, an S_LOAD* (or S_BUFFER_LOAD*) adds the table offset, and copy/bitcast/lo/hi/phi pass

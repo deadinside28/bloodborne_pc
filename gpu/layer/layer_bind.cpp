@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport BB_LAYER_MEMORY: binding the game's memory for a draw (LayerBind: a mirror, the chunk
 // in place, or the page table), its per-thread memo, and which blocks are watched for promotion.

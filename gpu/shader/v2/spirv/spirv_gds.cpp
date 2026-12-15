@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 7: GDS append/consume. The counter is a dword in the GDS storage
 // buffer at M0[31:16] + the instruction offset. GCN increments it once per wave by the number
 // of active lanes and returns the same previous value to every lane; the shader turns that into

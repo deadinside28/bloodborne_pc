@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 4: the buffer formats a formatted access needs. BUFFER_*_FORMAT_*
 // takes its dfmt/nfmt from the V# the draw binds, so the format is a draw-time specialization;
 // MTBUF carries it in the instruction. Both are normalized here the way the old frontend's

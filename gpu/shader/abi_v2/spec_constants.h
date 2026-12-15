@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader ABI v2: state a shader module no longer depends on is passed as Vulkan
 // specialization constants when BB_SPEC_CONST=1 (docs/SHADER_ABI_V2.ru.md step 1).
 #pragma once

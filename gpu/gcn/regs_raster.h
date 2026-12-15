@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport gcn: the rasterizer's registers (PA_*): clipping, culling and polygon modes, viewports
 // and scissors, multisampling.
 #pragma once

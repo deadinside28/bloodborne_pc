@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the last pass before the swapchain. SDR: linear color encoded with the sRGB curve,
 // its exponent shifted by the user's gamma (1: the standard curve); sRGB-encoded sources read
 // through a UNORM view are decoded first. HDR: passed through. sharpen > 0 (no upscaler): RCAS

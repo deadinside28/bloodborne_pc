@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: compute shaders done by the renderer instead of being translated. Only the
 // game's buffer copy shader (from its profile), when the game's memory is not in place.
 #pragma once

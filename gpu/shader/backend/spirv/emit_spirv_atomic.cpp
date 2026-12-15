@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Atomics on LDS, buffers and images (device scope, relaxed). Buffers reached through the page
 // table (BB_LAYER_MEMORY) get their pointer from it, out of range accesses hitting a trash area
 // with a zero result. Float min/max without host support compare the bits as integers by sign.

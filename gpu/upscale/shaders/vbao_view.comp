@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: AO-only debug view: the game's AO target (VBAO or the game's own SSAO) as grey over the
 // finished frame, see vk_vbao.h.
 #version 450

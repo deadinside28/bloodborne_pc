@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: guest direct memory in GPU-visible system memory (the PC memory model).
 //
 // The runtime asks for direct memory in chunks (runtime_memory.c, CHUNK); each chunk is a

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the port's button prompt icons on the GPU (gpu/shim/bbport_button_prompts.h). One image
 // array, a layer per game icon; a binding of one of the game's key guide icons samples its layer
 // instead while it is drawn for the device in use (Rasterizer::BindTextures). An atlas of the HUD

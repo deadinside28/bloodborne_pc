@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the game's occlusion queries (ZPASS_DONE events) as Vulkan occlusion queries.
 //
 // On the PS4 every depth block keeps a running count of the samples that pass the depth test; a

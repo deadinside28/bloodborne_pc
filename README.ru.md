@@ -57,7 +57,7 @@ GTX 1050 и GeForce 930MX; другие видеокарты NVIDIA и Intel —
   Графические кучи игры растут по мере того, как она занимает память, и отдают её при
   освобождении.
 
-  [Изменения в 0.7](docs/CHANGES_0.7.md), [0.6](docs/CHANGES_0.6.md), [0.6-pre1](docs/CHANGES_0.6-pre1.md),
+  [Изменения в 0.8-pre1](docs/CHANGES_0.8-pre1.md), [0.7](docs/CHANGES_0.7.md), [0.6](docs/CHANGES_0.6.md), [0.6-pre1](docs/CHANGES_0.6-pre1.md),
   [0.51](docs/CHANGES_0.51.md), [0.5](docs/CHANGES_0.5.md).
 
   Неиспользуемые текстуры освобождаются, поэтому видеопамять больше не растёт с каждой
@@ -512,10 +512,14 @@ SDL3, glslang) или кросс-сборкой из Linux через llvm-mingw
 
 ## Благодарности и лицензии
 
-bbport распространяется по **GNU GPL v2 или новее** ([LICENSE](LICENSE)) — в нём код shadPS4
-(GPL-2.0-or-later). Если используете код bbport: сохраняйте уведомления об авторских правах и
-лицензии (`SPDX-FileCopyrightText: Copyright 2026 bbport contributors` в начале файлов) и
-[NOTICE](NOTICE), и укажите, откуда код, со ссылкой на этот репозиторий. Сторонние компоненты сохраняют свои лицензии:
+bbport распространяется по **GNU GPL v3 или новее** ([LICENSE](LICENSE)) с дополнительными
+условиями по разделам 7(b) и 7(e) GPLv3 и исключением для модов
+([ADDITIONAL_TERMS.md](ADDITIONAL_TERMS.md)). Сторонний код `GPL-2.0-or-later` (например,
+shadPS4 и BBSC) распространяется в составе проекта под GPLv3+ согласно его условию `-or-later`.
+Если используете код bbport: сохраняйте уведомления об авторских правах и лицензии
+(`SPDX-FileCopyrightText: Copyright 2026 bbport contributors` в начале файлов),
+[NOTICE](NOTICE) и [ADDITIONAL_TERMS.md](ADDITIONAL_TERMS.md), и сохраняйте требуемую атрибуцию
+со ссылкой на этот репозиторий. Сторонние компоненты сохраняют свои лицензии:
 [shadPS4](https://github.com/shadps4-emu/shadPS4) (GPL-2.0+: рендер и транслятор шейдеров выросли из него и переписаны; онлайн-модуль сохраняет его сетевой код и NP),
 [sirit](https://github.com/shadps4-emu/sirit), [half](https://half.sourceforge.net/),
 [FSR-Vulkan](https://github.com/FireBurn/FSR-Vulkan) от FireBurn (MIT; FSR 3.1 на Vulkan и

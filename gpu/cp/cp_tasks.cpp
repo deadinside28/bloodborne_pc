@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport cp: what packets do on the draw recording thread, in stream order with the draws
 // (Rasterizer::RunInOrder; here, after a drain, when the draw pipeline is off): fences, memory
 // writes and copies, occlusion results, flips.

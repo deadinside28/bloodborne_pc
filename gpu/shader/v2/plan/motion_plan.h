@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the motion plan of a vertex program. A backward walk from the POS0
 // export classifies the static buffer/table reads that build the clip position: the camera
 // matrix (a 4x4 view-projection, or a 3x4 view with a projection block), the bone palette a

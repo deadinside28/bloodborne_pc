@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: GPU-side "ready" draw ABI (BB_V2_READY). Modules built for ready draws
 // resolve SRT chains directly from pushed SPI user-data registers through the session's BDA page
 // table (Set 2 binding 0) and resolve T#/S# handles via fixed-size GPU hash tables (Set 2 bindings

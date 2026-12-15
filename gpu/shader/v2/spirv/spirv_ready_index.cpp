@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_TSHARP_INDEX: the Ready ABI's T#/S# bindless indices computed on the CPU. The
 // admission already resolves every descriptor of an admitted draw by value, and publication
 // turns each (sharp, spec) into a bindless array index; the draw's push block carries those

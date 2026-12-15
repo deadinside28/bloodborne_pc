@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 8: the shadow hook. With BB_SHADER_V2=shadow every program the
 // game actually compiles is also run through the v2 translator and SPIR-V generator with the
 // draw's real POS1..3 map; the module is validated and discarded. The old path stays in charge:

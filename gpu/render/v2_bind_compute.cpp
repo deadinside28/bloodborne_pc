@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, compute slice. The gate and the module cache live here; the dispatch
 // binder and the host comparison are Rasterizer members (rasterizer.h) so they can use the same
 // buffer/texture caches and the same hazard tracking as the old compute path.

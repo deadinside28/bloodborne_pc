@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: BB_SHADER_V2=verify, the per-draw comparison of the v2 module pair with
 // the old pipeline (render/shader_v2_verify.h holds the scratch targets and the comparison).
 //

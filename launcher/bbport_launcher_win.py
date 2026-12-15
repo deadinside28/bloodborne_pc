@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Bloodborne launcher for Windows (Tkinter; launcher/bbport_launcher.py is the Linux one).
 
 The same settings as on Linux: the game's in bbport.ini next to the port (upscaler, preset,

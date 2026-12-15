@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 4: building the resource plan from typed memory nodes. Descriptor
 // uses are traced, deduplicated by (kind, reference, dwords) and given one stable slot; shared
 // memory and the GDS ring are slots without a sharp; exports and interpolation are counted but

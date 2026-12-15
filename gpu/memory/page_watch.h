@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport memory: which guest pages the GPU side watches, and the protections that make the
 // guest's accesses to them known. A page is watched for writes by each image over it and by the
 // buffer tracker while its CPU copy is clean; for reads while only the GPU has its newest data

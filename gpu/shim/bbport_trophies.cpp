@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: trophies (the runtime's sceNpTrophy calls, src/runtime_services.c). The game's unlocks
 // are kept in <user>/trophy/<NP communication ID>/unlocked.txt and announced over the frame
 // (BbOverlay::ShowTrophy) the first time, with the platinum once its trophies are all in, as

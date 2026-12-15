@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport gcn: the data and number formats of buffers, images and render targets (Sea Islands
 // ISA, "Data and Image Formats"), their component swizzles, and how the translator maps the ones
 // Vulkan lacks (the remaps: a component order or number format Vulkan has, plus a conversion the

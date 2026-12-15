@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Compute shaders of exactly one GCN wave (64 invocations) synchronize shared memory implicitly
 // on the console; where the host's subgroups are smaller (NVIDIA: 32) barriers are inserted:
 // between a shared write and a later read (or a read and a later write) in a block, at the end of

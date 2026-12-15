@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport vulkan: the Vulkan instance, the chosen GPU and the logical device with what the port
 // enables on it: queues (graphics and present, a readback queue of a compute family), the VMA
 // allocator, and the device's capabilities as the renderer and the shader translator ask them.

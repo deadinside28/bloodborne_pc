@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: BB_V2_READY_VERTEX_PULL. A Ready vertex module loads its fetch-shader
 // attributes itself through the guest page table, as the fetch shader does on GCN: the V# from
 // the user-data table, the element at base + inst_offset + index * stride, the data/number

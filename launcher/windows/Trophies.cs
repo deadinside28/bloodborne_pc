@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The Trophies section: what the port keeps of the game's trophies in the user folder (as
 // launcher/trophy_list.py reads it for the Linux launcher) and the player's trophy key.
 // gpu/shim/bbport_trophies.cpp keeps <user>/trophy/<NP communication ID>/unlocked.txt and, once

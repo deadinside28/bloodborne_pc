@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: Rasterizer, the dynamic state of a draw (viewports and scissors, depth and
 // stencil, primitive assembly, rasterization, blending), set on the scheduler's DynamicState
 // (only what changed is recorded), and debug markers.

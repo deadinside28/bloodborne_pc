@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: a player (sceAvPlayerInit's handle): its state machine and the controller thread that
 // tells the game what happens (ready, playing, buffering, stopped) through its event callback.
 // With no callback, or auto start, the player enables the first (or default-language) streams

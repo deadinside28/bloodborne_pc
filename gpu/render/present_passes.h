@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the pass between the game's display buffer and the presented frame: a
 // full-screen draw into the frame image, encoding for the display (sRGB curve with the user's
 // gamma, or HDR passed through).

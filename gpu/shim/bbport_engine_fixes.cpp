@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: fixes to the game's own code (CUSA03173 1.09), from the SrShadowy fork
 // (extra/core/engine_fixes), put on the port's guest code hooks (Linux and Windows) and made
 // safe for several threads.

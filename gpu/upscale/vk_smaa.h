@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: SMAA 1x (third_party/smaa, MIT) for anti_aliasing=smaa without an upscaler: run on the
 // game's finished LDR scene (RGBA8, gamma space) before the UI draws over it. The game's own AA
 // is off then (BbSettings::SyncAntiAliasing).

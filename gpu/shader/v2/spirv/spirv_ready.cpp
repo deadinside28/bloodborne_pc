@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "shader/abi_v2/ready.h"
 #include "shader/abi_v2/ready_gpu_prep.h"
 #include "shader/profile.h"

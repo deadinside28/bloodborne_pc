@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine: the remembered pipeline selection (pipeline_select_memo.h). A direct draw whose
 // registers still select what the previous one did gets its pipeline without rebuilding the
 // key: each stage's program is checked by its hash, its info takes the draw's user data, and its

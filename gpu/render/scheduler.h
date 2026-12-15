@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the command stream of a queue. Commands are recorded in order, by default on
 // recording threads (closures handed over in chunks, segments recorded in parallel into their
 // own command buffers); render passes open and close as the state asks; submissions signal a

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: Rasterizer diagnostics: traced shader inputs, the images of a pass, and the
 // watched draws (BB_WATCH_*). Split out of rasterizer.cpp (2026-10-26).
 

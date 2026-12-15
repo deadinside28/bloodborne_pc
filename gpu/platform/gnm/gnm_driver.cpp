@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the Gnm driver's submission side: graphics submissions and flips, the end-of-frame pacing
 // the game relies on, compute queues (DingDong), end-of-pipe events, and the library's table.
 //

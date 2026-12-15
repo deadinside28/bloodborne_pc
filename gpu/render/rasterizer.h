@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the Rasterizer turns the command processor's draws, dispatches and DMA into
 // Vulkan work: pipeline selection, resource binding, render passes and dynamic state, recorded on
 // the GPU command thread or on the draw recording thread (the two-stage draw pipeline). It also

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Compute pipelines: the driver's create call, a host replacement's module and the stats
 // capture, all under the driver cache lock (shared unless Vulkan validation serializes it).
 #include <atomic>

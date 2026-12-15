@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: the internal SSA renamer/ALU translator. One instance walks the
 // dominator tree of one program, keeps a per-variable value stack, and turns each GCN ALU
 // instruction into typed IR nodes. Translation units are split by instruction group.

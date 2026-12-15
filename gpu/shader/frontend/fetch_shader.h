@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader translator: the fetch shader a vertex shader calls (S_SWAPPC_B64) to load its
 // vertex attributes. Its loads are parsed back into the attribute list (V# location, destination
 // VGPRs, instancing, typed format), which become vertex input attributes on the host.

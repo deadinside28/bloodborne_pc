@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the control flow graph of a decoded GCN program. A block is the linear
 // range between branch targets (and the instruction after a branch). Scalar branches, indirect
 // s_setpc/s_getpc jumps, s_swappc calls and EXEC divergence are first-class here; no part of this

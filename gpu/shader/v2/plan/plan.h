@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 4: the resource plan. It is built once per program, before the
 // draw, from the typed memory nodes: every V#/T#/S# use is traced to a stable reference (user
 // data root, byte offset, dwords) and deduplicated into a permanent slot list. Uses whose

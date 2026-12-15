@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Expansion helpers for the X-macro tables that declare the GCN enums and register fields.
 // A table carries names, values or bit widths; the file that owns the declaration picks the
 // expansion.

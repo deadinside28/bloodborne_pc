@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: compact disk cache of precompiled GPL stage SPIR-V binaries
 // (`user/cache/<serial>/gpl_spirv_cache.bin`). Eliminates Startup ScanGame + V2FrontEndCache +
 // EmitSpirv on warm starts when the game directory stamp and translator/Ready keys match.

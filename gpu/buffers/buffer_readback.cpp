@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport: BufferCache, the way back to the CPU: guest reads of memory the GPU wrote (readbacks,
 // downloads on the readback queue), the layer's copy-backs, and the twins of small GPU-written

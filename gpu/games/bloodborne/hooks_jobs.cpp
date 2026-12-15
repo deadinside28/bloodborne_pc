@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne: the render job fixes (the job slot leak, the job allocation failure probe) and
 // the size of the game's render resource cache. Split out of gpu/shim/bbport_guest_hooks.cpp
 // (2026-10-26).

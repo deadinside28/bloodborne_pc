@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport textures: spare images made ahead on a thread of their own (BB_IMAGE_SPARES).
 //
 // On NVIDIA under Windows (WDDM) vkBindImageMemory waits for the GPU's queue: 1-2 ms for each new

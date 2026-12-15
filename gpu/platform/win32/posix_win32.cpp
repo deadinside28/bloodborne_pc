@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport Windows: the POSIX calls of the compatibility headers in include/ (sys/mman.h, dlfcn.h,
 // sys/resource.h, sys/uio.h, execinfo.h) over the Win32 API. Only what the GPU library uses.
 #include <windows.h>

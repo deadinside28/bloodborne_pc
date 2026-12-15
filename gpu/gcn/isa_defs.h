@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Data shared by the two views of the GCN3 instruction set: gcn/isa.h (the decoder used by
 // the old translator) and shader/v2/decode/isa.h (the table-driven decoder). The lists below
 // carry only names, values and bit widths; each header expands them with its own types.

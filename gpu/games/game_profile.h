@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Game profiles: what the translator knows about one game, kept out of its core. The core (the
 // command processor, the caches, the shader recompiler) runs any game on its generic paths and
 // asks the active profile only for the rest: hooks in the game's own code that announce its

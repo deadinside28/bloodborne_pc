@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the pipeline cache's own types its parts share (pipeline_cache.cpp and the
 // pipeline_*.cpp files split from it): the background compiler, a pipeline being made, a recipe
 // import. Only those files include it.

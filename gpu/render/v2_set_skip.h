@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: BB_V2_SET_CENSUS=1 measures how often a draw binds the same descriptor
 // set as the draw before it; BB_V2_SET_SKIP (default off, =1 on) reuses a draw's whole binding
 // when every v2 stage of the same pipeline resolves to the identical set. The reused descriptor

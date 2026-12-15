@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, runtime binder: one v2 stage's plan descriptors. The old path's
 // BindTextures is the reference for every variant: the T# is rebuilt from the flattened user
 // data and turned into a view by ImageViewInfo (2D/array/cube/depth), the S# gets the edits

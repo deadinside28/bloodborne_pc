@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Structurization: the CFG becomes a statement tree with gotos (each block a labelled statement,
 // branches gotos to labels), the gotos are eliminated by the transformations of Erosa and
 // Hendren, "Taming Control Flow: A Structured Approach to Eliminating Goto Statements" (ICCL

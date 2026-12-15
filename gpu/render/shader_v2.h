@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, runtime slice 1: BB_SHADER_V2=on (default off) plus BB_SHADER_V2_ALLOW
 // (a comma/space separated list of program hashes in hex, or "all"). A program is translated by
 // v2 only when it fits ShaderV2::Generate; a VS/PS pair is bound to v2 modules only when both

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: a move-only callable (what std::function would be without copies). Closures up to
 // InlineSize bytes live inside the object: queued GPU commands and submit callbacks are created
 // thousands of times a frame, and each of them was a heap allocation before.

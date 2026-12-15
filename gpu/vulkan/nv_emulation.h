@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: BB_EMULATE_NV_LIMITS, the "as on NVIDIA" mode on an AMD GPU. NVIDIA hardware is not
 // available to the project, so the port's NVIDIA-only branches are exercised here: the driver
 // identity, alignments and format features of BB_IMITATE_NVIDIA, its memory path, the 32-lane

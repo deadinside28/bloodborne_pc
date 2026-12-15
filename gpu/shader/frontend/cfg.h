@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader translator: the control flow graph of a GCN program. Blocks are the linear
 // ranges between branch targets and after branches; a block ends in a branch (taken when its
 // condition holds, else falling to branch_false) or in the end of the program. Runs of

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: VK_EXT_graphics_pipeline_library (GPL) manager.
 // Splits graphics pipelines into 4 independently cached library parts (VertexInput,
 // PreRasterization, FragmentShader, FragmentOutput) and links them via FAST_LINK or

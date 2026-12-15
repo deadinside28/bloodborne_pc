@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport: BufferCache, where the game's memory lives for the GPU: VRAM residency (allocation,
 // use, idle eviction, demotion), binding in place, and the layer's in-place lookups. Split out of

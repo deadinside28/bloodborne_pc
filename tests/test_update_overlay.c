@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* Issue #397: the game's update (patch) folder over the game's own files — update first, then the
  * game; directories merge; the game's files stay read-only. */
 #include "../src/runtime_file.c"

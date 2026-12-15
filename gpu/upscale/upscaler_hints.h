@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: what the v2 translator's UpscaleHints (shader/v2/plan/upscale_hints.h) change in the
 // temporal upscaler's draw decisions. A draw whose stages are not v2 modules, or whose vertex
 // role is unknown, keeps the register-state heuristics exactly as they were.

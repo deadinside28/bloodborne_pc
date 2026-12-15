@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the ".v2in" record (shader_v2_input.h): written beside a v2 module, kept when
 // the cache is cleared, and read by shader_rebuild.cpp to translate the module again.
 #include "render/shader_v2_input.h"

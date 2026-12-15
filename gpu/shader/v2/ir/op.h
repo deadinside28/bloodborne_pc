@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: the operations of the SSA IR. They are the semantic core the
 // ALU translator targets; the CPU interpreter (interp.cpp) and, later, the SPIR-V emitter both
 // switch on this enum. Opcode flags are documented in program.h.

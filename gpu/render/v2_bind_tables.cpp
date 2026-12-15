@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, render slice: the plan's table descriptors (a V#/T#/S# stored in a
 // constant table in guest memory) at bind time. Only the descriptor's few dwords are read, from
 // ordinary guest direct memory the game wrote, exactly as the old SRT walker reads them; this is

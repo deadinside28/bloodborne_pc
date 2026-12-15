@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne: guards in the game's GX layer: the per-frame command heap running full (#162)
 // and occlusion queries without a handle. Split out of gpu/shim/bbport_guest_hooks.cpp
 // (2026-10-26).

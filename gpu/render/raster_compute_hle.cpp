@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: Rasterizer, dispatches done without running the shader: compute shaders that
 // clear metadata (CMASK/HTILE) or copy or clear an image through its memory are recognized by
 // their resources and replaced by the tracked metadata state or a Vulkan copy or clear (the

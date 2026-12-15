@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Hitches around area loads, from the frames.csv of a session (BB_FRAME_LOG / the launcher's log).
 
   load_hitches.py FRAMES.csv [FRAMES.csv ...] [--gap S] [--before S] [--after S] [--target MS]

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: indirect dispatches run from checked group counts.
 //
 // The game's indirect dispatches take their group counts from memory a shader wrote. Twice

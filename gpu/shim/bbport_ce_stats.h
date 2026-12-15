@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: BB_CE_STATS=1 — what the constant engine's dumps feed (GPU command thread only):
 // how many DumpConstRam a second, how many bytes and pages, and how often the translator then
 // reads memory a dump wrote in the last 100 ms, by kind. Measures what a translation of the

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_INDEX_ON_WORKERS: the two halves of ReadyPushData's T#/S# index block, computed by
 // the admission worker for one draw (the same Resolve + spec key + host-mirror lookup the
 // recording thread runs in FillReadyIndexPush), plus the stamps that say whether they are still

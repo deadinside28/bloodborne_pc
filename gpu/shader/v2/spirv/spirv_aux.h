@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the auxiliary SPIR-V programs a draw needs beside its own stage
 // programs. Vulkan has no rect or quad list primitives, so a rect list is drawn as a triangle
 // patch whose fourth vertex (the one opposite the right angle) is interpolated, and a quad list

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport: the temporal upscaler's images, buffers and compute pipelines (created as the output
 // and scene sizes need them). Split out of vk_temporal_upscaler.cpp (2026-10-26).

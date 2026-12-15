@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The port's environment variables (gpu/shim/bb_env_vars.def): the list against the code, and
 docs/ENVIRONMENT.md made from it.
 

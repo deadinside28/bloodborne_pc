@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The game's shader programs from its files, and how many of them a shader cache covers.
 
 The idea is from the SrShadowy fork (scripts/extract_static_shaders.py, its "static catalog");

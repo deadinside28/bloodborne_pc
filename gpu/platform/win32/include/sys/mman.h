@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport Windows: the mmap/mprotect subset the GPU library uses, over VirtualAlloc/VirtualProtect
 // (posix_win32.cpp). Anonymous mappings only; protections of guest memory (the runtime's views)
 // change with VirtualProtect as on Linux with mprotect.

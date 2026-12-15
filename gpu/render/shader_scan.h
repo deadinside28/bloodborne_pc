@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the shader programs in a game's own files, found without the game running
 // (bb-probe --scan-shaders). A PS4 program ends in an "OrbShdr" block: the code length, its
 // GCN type and the shader hash the recompiler keys programs by (Gcn::BinaryInfo). The scanner

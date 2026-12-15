@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: low latency. The driver paces the CPU so that frames do not queue up in front of
 // the GPU: the game's thread sleeps at the start of each of its frames until the driver wants the
 // frame started. Two ways to it:

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport: the upscaler's own passes: TAA, FSR 1 EASU, the extra sharpening, the reactive mask,
 // SMAA, and what it notes of the scene's blended draws and composite. Split out of

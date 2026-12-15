@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport spirv-check: scan a game's programs, build the v2 CFG/IR/plan, generate SPIR-V for the
 // first slice and validate every generated module with SPIRV-Tools' Vulkan 1.1 validator. No GPU
 // and no game run; the corpus is the same BbShaderScan used by ir-check and plan-diff.

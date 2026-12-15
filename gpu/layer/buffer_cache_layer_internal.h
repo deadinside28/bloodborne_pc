@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: small helpers the parts of the layer's BufferCache side share (buffer_cache_layer.cpp,
 // layer_bind.cpp, layer_paged.cpp, layer_copyback.cpp, layer_traps.cpp). Only those files include
 // it; everything is `inline` (one instance program-wide, inlinable without LTO).

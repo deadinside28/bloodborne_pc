@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the recorded inputs of a v2 shader module (".v2in"). ShaderV2::Generate takes
 // the program's code and the stage's draw state only (its descriptors read guest sharp words at
 // draw time), so a record of those inputs translates the exact module again without the game

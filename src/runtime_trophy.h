@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* Local trophy store: every unlock is appended as one JSON line to <user>/trophies.jsonl.
  * Opt-in companion tools may read that file; the runtime itself never touches the network. */
 #ifndef BB_RUNTIME_TROPHY_H

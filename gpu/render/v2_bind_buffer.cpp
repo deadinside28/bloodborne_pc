@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, render slice: the read-only V# buffers a plan binds. The module addresses
 // its own storage buffer from the sharp's base address (spirv_memory.cpp BufferAddress), so the
 // descriptor must start exactly there; the old path binds the constant-ring copy when stage A

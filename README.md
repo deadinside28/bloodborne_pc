@@ -58,7 +58,7 @@ GeForce 930MX; other NVIDIA and Intel GPUs by players.
 
   The graphics heaps of the game grow as it takes memory and give it back when freed.
 
-  [Changes in 0.7](docs/CHANGES_0.7.md), [0.6](docs/CHANGES_0.6.md), [0.6-pre1](docs/CHANGES_0.6-pre1.md),
+  [Changes in 0.8-pre1](docs/CHANGES_0.8-pre1.md), [0.7](docs/CHANGES_0.7.md), [0.6](docs/CHANGES_0.6.md), [0.6-pre1](docs/CHANGES_0.6-pre1.md),
   [0.51](docs/CHANGES_0.51.md), [0.5](docs/CHANGES_0.5.md).
 
   Unused textures are freed, so VRAM no longer grows with every area visited; *Texture quality*

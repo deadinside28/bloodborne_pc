@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the command processor's GPU clock (end-of-pipe timestamps, COPY_DATA from the clock) as
 // Vulkan timestamps, written by the GPU in stream order.
 //

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport Windows: process_vm_readv on this process (a read that fails instead of faulting:
 // ReadProcessMemory), the only use the GPU library has for it.
 #pragma once

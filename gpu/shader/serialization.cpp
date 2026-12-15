@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader translator: the byte layout of translated shaders' metadata in the pipeline
 // cache (render/pipeline_store.h). Info is stored as its persistent prefix, the flattened user
 // data and the SRT walker (its machine code); a specialization field by field.

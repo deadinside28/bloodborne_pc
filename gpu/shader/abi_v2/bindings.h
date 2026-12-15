@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader ABI v2: the descriptor bindings and push-data slots that have to differ per
 // stage. The fragment stage keeps the numbers the first v2 slice used (Plan slot, 16384 + SGPR);
 // the vertex stage starts above the old backend's whole range (PS 0.., VS from 192) so a v2

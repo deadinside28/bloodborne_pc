@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport: BufferCache, once per packet and frame: promotions to VRAM, unmaps, dead images,
 // the in-place report, and the VRAM access traps (diagnostics). Split out of buffer_cache.cpp

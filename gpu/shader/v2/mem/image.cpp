@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 4: MIMG. The T# is four scalar registers (eight with R128), the
 // S# four more; DMASK selects the returned or stored components and the mnemonic carries the
 // LOD/bias/derivative/offset/compare modifiers. Stores and atomics take their data from the

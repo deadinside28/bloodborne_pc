@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport cp: diagnostics of the command stream. BB_DCB_STATS=1: the structure of the graphics
 // command buffers every 5 s (input for decoding them on several threads); bad packets reported
 // with their surroundings; BB_FREE_CHECK: submissions the guest changed before they were decoded.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport renderer, per-draw table (BB_V2_TABLE=1): one host-visible stream buffer holds rows of
 // AbiV2::TableRowBytes. A row starts with the draw's Shader::PushData block and continues with
 // the V# buffer device addresses and sizes in dense plan order. The push constant is the row

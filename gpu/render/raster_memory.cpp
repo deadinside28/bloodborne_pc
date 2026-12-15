@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: Rasterizer, DMA (fills, copies, GDS reads) and the guest memory events the
 // caches follow: CPU writes, write faults, readbacks, GPU mappings.
 //

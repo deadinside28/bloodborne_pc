@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: BB_V2_VSHARP_VERIFY_WATCH — opt-in diagnostic for BB_V2_VSHARP_INPLACE=verify:
 // captures the V# bytes and shader metadata at stage-A bind, prints the changed dword/byte offsets
 // and queued GPU writes (BbWriteLog) when EOP verify detects a mismatch, and arms a store-only

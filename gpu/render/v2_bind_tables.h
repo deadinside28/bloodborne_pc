@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, render slice: descriptor words that live in constant tables in guest
 // memory. The plan calls a V#/T#/S# reached through an S_LOAD from a user-data pointer a "table"
 // descriptor; the old path's SRT walker copied those words into the flattened user data at draw

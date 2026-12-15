@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: libSceAvPlayer, the system's video player: games give it an MP4 (H.264 or HEVC video,
 // AAC audio), it demuxes and decodes on its own threads (FFmpeg here) into buffers the game
 // allocates, and the game takes frames as their time comes (NV12 video, 16-bit PCM audio). The

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_CENSUS=1: where the draws go that the Ready path does not take. Read-only
 // diagnostics: one class per selected pipeline (why it is not Ready), one per CP draw with no
 // admitted candidate, and the SRT chunks whose missing write traps reject a draw. Every entry

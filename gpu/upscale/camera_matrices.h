@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the game's cameras as the 4x4 clip-space matrices DLSS Frame Generation takes
 // (row-major, row vectors: clip = view * m; D3D clip space, +x right, +y up, depth 0 at the near
 // plane, w = view z). Header only, without Vulkan: tests/test_camera_matrices.cpp checks it.

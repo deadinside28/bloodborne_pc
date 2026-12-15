@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the temporal upscaler's debug dumps (BB_DUMP_TRIGGER, BB_FINAL_DUMP_TRIGGER, the
 // presented frames) and its validation messages. Split out of vk_temporal_upscaler.cpp
 // (2026-10-26); declared in upscaler_internal.h.

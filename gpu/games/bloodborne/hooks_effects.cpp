@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne: the game's effects switched live (SSAO, motion blur, AA, shadows, chromatic
 // aberration, depth of field, bloom, FXAA2_GS), the FX initialization clear and the
 // blur-kernel sample clamp. Split out of gpu/shim/bbport_guest_hooks.cpp (2026-10-26).

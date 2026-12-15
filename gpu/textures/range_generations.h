@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine: how often the images over an address range changed — the validity of memoized texture
 // lookups (a T# resolves to the same image while nothing was registered or unregistered over
 // its memory). One counter per 256 KiB granule (hashed into a fixed table: a collision only

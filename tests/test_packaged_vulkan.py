@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Driver discovery at the AppImage's GTK/game entry point, without a GPU."""
 from paths import ROOT
 import importlib.util

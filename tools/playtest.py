@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Replay playtests: runs the game on a frozen save with a recorded pad route, collects the log,
 the per-frame CSV and frame dumps, and evaluates them (tools/playtest_eval.py).
 

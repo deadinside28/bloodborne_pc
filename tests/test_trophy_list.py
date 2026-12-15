@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """launcher/trophy_list.py on synthetic files (no game files, no key): the folder, the XML, the
 unlocked ids, the times from trophies.jsonl, the page's counts."""
 import sys

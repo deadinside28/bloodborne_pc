@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Evaluates a playtest run (tools/playtest.py): parses the game's log and per-frame CSV, checks
 the route's camera checkpoints, compares frame dumps with golden images and decides pass / fail /
 invalid. Usage: tools/playtest_eval.py <results-dir> [--test tests/<name>.toml] [--lib <dir>].

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Helpers shared by the pipeline builders: the wave64 stage requirement and the cached-pipeline
 // rejection check.
 #pragma once

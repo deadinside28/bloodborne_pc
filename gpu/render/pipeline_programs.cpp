@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the game's shader programs: whether memory holds a program, whether it decodes,
 // the translated program and permutation a draw needs (GetProgram, and LookUpProgram for the
 // draw-preparation workers). Split out of pipeline_cache.cpp (2026-10-26).

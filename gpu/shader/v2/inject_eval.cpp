@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine shader injections: a CPU reference of the DSL (the SPIR-V emitter's twin) and the live
 // parameter overrides a host module feeds each frame. The evaluator exists so a displacement
 // (a sway, a trample) can be checked without a GPU; it must follow spirv_inject.cpp's rules.

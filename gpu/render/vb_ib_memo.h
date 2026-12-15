@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine BB_VB_IB_RANGE_MEMO: what ObtainBuffer returned for a draw's vertex or index range, keyed
 // by the guest range itself. A draw binds a handful of streams and one index range per frame
 // draw after draw: the same (address, size) resolves to the same Buffer/offset while the range's

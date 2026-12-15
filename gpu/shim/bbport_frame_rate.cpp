@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the game's frame rate set free by hooks in its code (bbport_frame_rate.h).
 //
 // The game's main loop (0x2018d20) runs its frame pacer (0x2034770: it waits for the frame time

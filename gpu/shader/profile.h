@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader translator: what the host device supports and needs, as the translator and
 // backend see it (filled from the Vulkan instance).
 #pragma once

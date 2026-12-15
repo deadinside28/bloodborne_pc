@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Before structurization: phis become register accesses again. A phi standing for a GCN register
 // reads that register; any other gets a virtual register each predecessor stores its value to.
 #include "shader/ir/ir_emitter.h"

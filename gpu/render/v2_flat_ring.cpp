@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: stage A's flat user-data record of a v2 stage (Rasterizer::CollectV2FlatRecord).
 
 #include <algorithm>

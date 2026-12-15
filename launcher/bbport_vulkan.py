@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Select Vulkan ICDs for the packaged port before starting GTK or the game.
 
 Mesa comes with the package. NVIDIA's userspace driver must come from the host,

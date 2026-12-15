@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the stage info a module is built from (fetch attributes, prologue and
 // epilogue state; the fragment entry VGPRs and interpolation slots) and the draw-state gate a
 // vertex/fragment pair must pass before its modules are bound. The statistics, allow/deny lists,

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport vulkan: staging memory for uploads (HostUncached), readbacks (HostCached) and device-local
 // scratch, per memory type:
 //   - segments of 16 MiB handed out front to back. A segment remembers only the last submission

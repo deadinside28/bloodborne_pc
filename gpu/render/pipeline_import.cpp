@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: shader recipes imported while the game runs (a bb-probe --import-shaders
 // process translating them) and merged into the cache as they come. Split out of
 // pipeline_cache.cpp (2026-10-26).

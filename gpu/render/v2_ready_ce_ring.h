@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_CE_RING: versioned host-visible snapshot ring for Constant Engine dumps
 // (DumpConstRam) so Ready/D1 constant-only roots read immutable snapshots via BDA without
 // waiting for in-flight GPU draws.

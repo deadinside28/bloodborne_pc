@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* runtime_memory.c part: the low region [LOW_MIN, USER_MIN) for host-owned memory the guest sees (image, stacks, trampolines).
  * #included by runtime_memory.c in order (one translation unit: it shares that file's
  * statics); not compiled on its own. */

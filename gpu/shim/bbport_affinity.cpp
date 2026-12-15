@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: physical cores of their own for the draw pipeline's stages (bbport_affinity.h).
 //
 // Two physical cores are reserved: each stage thread runs on one hardware thread of its core and

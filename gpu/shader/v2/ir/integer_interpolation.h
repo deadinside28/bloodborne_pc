@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the Pascal integer-interpolation fix. An integer attribute sent through a
 // smooth float varying (Bloodborne's instance index) is interpolated exactly by AMD hardware and
 // not by NVIDIA's; a truncation of 0.99999994 then yields 0 on part of the triangle and the

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
 
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: module assembly and the supported-subset gate. A program is
 // refused before any code is emitted when it needs an instruction, resource form or control-flow
 // shape the first slice does not lower; the corpus report counts those reasons.

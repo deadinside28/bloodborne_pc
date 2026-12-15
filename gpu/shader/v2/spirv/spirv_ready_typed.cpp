@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the runtime typed-buffer decoder of the Ready modules. A Ready module
 // binds no V# descriptors, so the element's data/number format and destination select must be
 // decoded from the raw descriptor the shader carries (or from the instruction's own format, as

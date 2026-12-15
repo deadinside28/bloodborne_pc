@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: TT Games .HDR/.DAT reader and the nu2api "DFLT" deflate decoder.
 // The DFLT block-type mapping (0 dynamic, 1 fixed, 2 stored) follows the public clean-room
 // description of nu2api's deflate; the decoder below is a standard RFC 1951 decoder with that

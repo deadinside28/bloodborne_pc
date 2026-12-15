@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: PlayStation archive (PSARC) reader for --scan-shaders.
 //
 // Header: "PSAR", version, compression name ("zlib"), TOC length, 30-byte TOC entries,

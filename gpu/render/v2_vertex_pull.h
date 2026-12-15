@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_VERTEX_PULL, the CPU side: which draws a Ready vertex module may load its fetch
 // attributes for itself (spirv_vertex_pull.cpp), and the guest ranges such a draw reads for the
 // CPU-write tracker (v2_ready_reads.cpp). The draw then binds no vertex buffers and sets no

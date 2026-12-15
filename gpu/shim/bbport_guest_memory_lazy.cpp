@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport guest memory: lazy imports of the runtime's memfd (BB_GUEST_LAZY).
 #include "bbport_guest_memory_internal.h"
 #include "shim/bb_env.h"

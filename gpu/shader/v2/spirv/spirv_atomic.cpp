@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 6: buffer and LDS atomics. Buffers are StorageBuffers at their plan
 // slot, addressed like the v2 loads/stores (GCN in-buffer byte offset); LDS is the Workgroup
 // array. The GCN result is the old value and is written only for GLC / _RTN forms, so the

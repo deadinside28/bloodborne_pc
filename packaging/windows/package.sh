@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the Windows package from Linux: dist/bbport-windows/ and dist/bbport-windows.zip.
 #   Bloodborne.exe            the launcher (launcher/windows: WPF in the system's Fluent theme, .NET
 #                             9 inside, the settings of launcher/settings_schema.json); --play starts

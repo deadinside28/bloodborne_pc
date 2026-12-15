@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* runtime_memory.c part: heaps growing and shrinking on demand (BB_HEAP_GROW): chunks made ahead, commit, decommit.
  * #included by runtime_memory.c in order (one translation unit: it shares that file's
  * statics); not compiled on its own. */

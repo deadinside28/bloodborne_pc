@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_INDEX_MEMO: the draw's own T#/S# index derivation, remembered per thread. The
 // draw asks the same question every frame for the same values: whether the slot's T# matches the
 // module's specialization (a pure function of the words and the plan bits) and which bindless

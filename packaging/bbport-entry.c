@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Entry point of the packaged port (the AppImage's): a static program that removes the host's
 // library injection from the environment, then runs the real wrapper (TARGET).
 //

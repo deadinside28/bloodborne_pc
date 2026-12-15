@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport cp: compute queues. A submission is the part of a ring the game wrote since the last
 // one (sceGnmDingDong); the read pointer moves as packets are done. A packet the ring's end cut in
 // two waits in the queue for the rest, which the next submission brings.

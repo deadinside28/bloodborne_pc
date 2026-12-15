@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport guest memory: the model chosen at startup, Install, the chunk lookups (see
 // bbport_guest_memory_internal.h for the parts).
 #include "bbport_guest_memory_internal.h"

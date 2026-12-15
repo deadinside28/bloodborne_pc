@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport vulkan: the window's swapchain: its surface, format (SDR or HDR10 PQ), present mode,
 // images with views, and the semaphores of acquire and present. Recreated on resizes; a
 // minimised (0x0) window keeps the old one until it is back.

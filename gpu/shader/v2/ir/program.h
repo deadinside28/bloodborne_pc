@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: the SSA IR program. One Block here is one leaf of the structured
 // control-flow tree of step 2 (a Block node, or one case of the state-machine fallback), and
 // values are SSA nodes with an explicit uniform (SGPR/wave mask) or varying (VGPR) class.

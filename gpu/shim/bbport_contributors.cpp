@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the runtime side of the contributor table. The compile-time digests live in the header;
 // this file walks the actual table in .rodata through an opaque pointer barrier, so the compiler
 // cannot fold the walk into the constants. The same mix order as ComputeContributorDigestOf is

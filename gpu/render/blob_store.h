@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the pipeline cache on disk, one file per blob in the user's cache directory
 // under the game's serial (name.meta: shader metadata, name.spv: SPIR-V, name.key: pipeline keys,
 // profile.bin: the build that wrote them). Writes go to a writer thread, each to a temporary

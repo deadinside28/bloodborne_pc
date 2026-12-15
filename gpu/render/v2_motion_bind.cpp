@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, render slice: what the v2 binder learns of a draw's motion plan
 // (shader/v2/plan/motion_plan.h). The plan names the buffers a vertex program takes its camera
 // matrix and its per-instance world matrices from; the binder passes each of them here as it

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Fills the shader's Info from its instructions: attributes and user data it reads or writes,
 // the shared memory types, and the device features it needs (fp16/fp64, subgroup operations,
 // image and buffer atomics, gathers, queries, discard, DMA).

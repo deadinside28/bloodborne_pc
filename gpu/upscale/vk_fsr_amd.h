@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: AMD's own FSR DLLs for Vulkan (FSR SDK 2.4, upscaler fsr_amd): the player's
 // amd_fidelityfx_loader_vk.dll and amd_fidelityfx_upscaler_vk.dll (BB_FFX_DIR, <user>/fsr or
 // beside bb-probe). The loader picks the provider itself, also one from AMD's driver

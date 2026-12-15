@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: small read-only guest buffers (constants) copied by the GPU command thread (stage A of
 // the draw pipeline, vk_draw_pipe.h) into this ring, so the draw recording thread only binds
 // them. Positions are monotonic byte counts; a region is reused once the submission that

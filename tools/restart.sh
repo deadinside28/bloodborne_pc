@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # tools/restart.sh [run.sh args]: restarts the game with frame stats, BB_PAD_FILE and
 # BB_TOGGLE_FILE (out/pad, out/toggles) and enters the level (title: cross; the port's own
 # skip of the online/offline choice is on: one cross is Continue; BB_SKIP_NETWORK_CHOICE=0 shows

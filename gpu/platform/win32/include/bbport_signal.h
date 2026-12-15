@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport Windows: sigaction over a vectored exception handler (posix_win32.cpp). The handlers the
 // port has for Linux (write traps' SIGSEGV, the int3 hooks' SIGTRAP) run as they are: an access
 // violation is SIGSEGV (si_addr the address, REG_ERR bit 1 a write), a breakpoint SIGTRAP (RIP

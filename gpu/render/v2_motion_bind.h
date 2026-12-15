@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the identity of an instance's world matrix for the object motion
 // history (BB_V2_INSTANCE_MOTION). The CPU rebuilds the game's TRS matrices every frame, so the
 // last bits of a static matrix change with the algebra order (1-3 ULP, +-0.0); quantizing the

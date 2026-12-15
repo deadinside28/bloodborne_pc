@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Tessellation on GCN passes control points through LDS: the local stage writes the hull
 // shader's input patch there, the hull shader writes its output control points and per-patch
 // constants after it, and the domain shader reads both. Tessellation factors go to a buffer the

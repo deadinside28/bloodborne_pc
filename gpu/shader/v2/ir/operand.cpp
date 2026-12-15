@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: machine operands -> typed SSA values. Inline constants,
 // literals, SGPR/VGPR pairs, VCC/EXEC halves, SDWA selection and the abs/neg input modifiers
 // are all resolved here, in one place shared by the scalar and vector files.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine shader injections: a mod adds code to the end of one vertex program. The format is a
 // small GLSL-like expression language (docs/MODDING.md) whose only inputs are the final clip
 // position, the model-space vertex position (`vertex_pos`), the mod's vec4 x4 (`params`, alias

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: objects addressed by small integer ids (images, views, queues). Storage grows in fixed
 // blocks, so an object never moves: references to it stay valid while other objects come and go
 // (a growing array moved every object, and a reference held across an insert dangled). Freed ids

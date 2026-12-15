@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport buffers: the buffer cache: guest memory bound for the GPU. Ranges lie in sparse arenas
 // (one per 4 GiB of the address space, blocks bound on demand: VRAM copies uploaded from the
 // guest, or the game's own memory in place), in the layer's memory module (chunk buffers and VRAM

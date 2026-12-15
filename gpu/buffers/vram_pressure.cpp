@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: see vram_pressure.h. One timestamp and one request flag, shared by the buffer and image
 // allocators, the texture collector, the maintenance pass and the layer's copies.
 #include "buffers/vram_pressure.h"

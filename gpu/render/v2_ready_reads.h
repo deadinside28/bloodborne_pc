@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY: which guest bytes the Ready draws still queued on the GPU will read, for the CPU
 // fallbacks of ordered command writes (DMA fill/copy, WRITE_DATA, the GPU clock copy). A Ready
 // shader reads its SRT roots and raw V# buffers through the GPU page table when it runs, so a CPU

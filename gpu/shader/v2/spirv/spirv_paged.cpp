@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, BB_LAYER_MEMORY: a compute program whose V# spans guest memory the layer
 // keeps in discontiguous host pages. The descriptor holds the buffer cache's 32-byte PagedRecord
 // (base, size, write, trash, guest-mirror table start); the module follows the session's BDA page

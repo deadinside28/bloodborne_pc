@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Tests VK_EXT_graphics_pipeline_library infrastructure: GplManager key hashing/equality,
 // 4-part library creation & deduplication, LinkFast, telemetry, and clean Shutdown.
 #include <array>

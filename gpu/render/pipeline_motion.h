@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the object-motion attachments of a graphics pipeline key. Split from
 // pipeline_store.h so the pure checks can be tested without the Vulkan pipeline headers.
 #pragma once

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne: installing the hooks in the game's code (Install), the int3 trap handler, and
 // the hooks that tell the GPU side about the game's GPU memory: its range allocator, its
 // heap and the resource loaders' copies. Split out of gpu/shim/bbport_guest_hooks.cpp

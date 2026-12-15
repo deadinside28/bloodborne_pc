@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport BB_LAYER_MEMORY: the page table huge bindings read through (entries, republishing,
 // verification), CPU write marks, GPU write modes and the upload flush. Split out of

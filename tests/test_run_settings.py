@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise run.sh across a re-exec with lightweight preparation/probe stand-ins."""
 from paths import ROOT
 import json

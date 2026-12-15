@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: object motion vectors in a vertex module. The module writes its
 // clip position for this frame and reads the one of the previous frame (same draw, same vertex)
 // through the session's motion buffers, addressed by buffer device addresses as the old

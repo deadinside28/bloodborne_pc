@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: GT-VBAO, ground-truth ambient occlusion with a visibility bitmask (O. Therrien,
 // Y. Levesque, G. Gilet, "Screen Space Indirect Lighting with Visibility Bitmask", 2023). Each
 // slice keeps 32 angular sectors of the hemisphere around the projected normal; a depth sample

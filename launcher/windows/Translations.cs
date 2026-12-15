@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Generated from tools: the launcher's texts in Brazilian Portuguese, Simplified Chinese and French
 // (Russian and English are in Texts / TrophyTexts). Keys: Texts' keys; trophy texts as "trophy:" + key.
 using System.Collections.Generic;

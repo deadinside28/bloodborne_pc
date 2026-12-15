@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # tools/fsr4cap/build_assets.sh <amd_fidelityfx_upscaler_dx12.dll 4.1.x> [loader DLL 2.3.x]
 # tools/fsr4cap/build_assets.sh <amdxcffx64.dll | AMD Adrenalin installer .exe> [upscaler DLL 4.1.x]
 # BB_FSR412=1 tools/fsr4cap/build_assets.sh <amd_fidelityfx_upscaler_dx12.dll 4.1.2 (FSR SDK 2.4)>

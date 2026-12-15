@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // PCIe load (diagnostics): keeps the bus between system memory and the GPU busy with copies from
 // host memory into VRAM on a transfer queue, so a game running beside it gets a narrower bus
 // (an RTX 5060 runs at x8: on a PCIe 4.0 board half a x16 card's bandwidth, a quarter on 3.0).

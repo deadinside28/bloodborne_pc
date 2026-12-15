@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // RCAS on the resolved scene only. The unsharpened history and HUD are untouched.
 // Strength 0..2: above 1 the RCAS change is extrapolated (stronger than AMD's maximum). The
 // same pass sharpens FSR 3/4 output beyond their own RCAS (LDR_OUTPUT: the 8-bit UI image).

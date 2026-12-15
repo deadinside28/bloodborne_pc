@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne (update 1.09): what the translator knows about its code. Addresses are those of the
 // 1.09 executable (game_check.py makes sure that is the one running); every retail release runs
 // the same one.

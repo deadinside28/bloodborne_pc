@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport_settings.cpp: the menu saves its keys into bbport.ini and keeps the launcher's (controls).
 #include <cassert>
 #include <cstdio>

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader translator: BB_SHADER_OPT=1 runs SPIRV-Tools' -O passes over the translated
 // module before it is compiled and cached (the A/B experiment of docs/SHADER_ABI_V2.ru.md step 0).
 // A module the optimizer rejects or that is not valid afterwards stays as the translator made it.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: formatted buffer loads and stores (BUFFER_*_FORMAT_* and
 // MTBUF). The lowering mirrors the old frontend's LowerBufferFormatToRaw: the format's element
 // is read as dwords, its components unpacked and number-converted, the destination select

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Windows thread sampler (diagnostics): where a running process's threads spend their time.
 //   sampler.exe PID SECONDS [NAME_SUBSTRING]
 // Suspends each thread whose description contains NAME_SUBSTRING (all threads without one)

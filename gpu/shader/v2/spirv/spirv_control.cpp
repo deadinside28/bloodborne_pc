@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: structured control flow. The step-2 tree supplies the selection
 // merge of every If and the loop merge of every Loop; the emitter adds one synthetic continue
 // block per loop so a loop may have several back edges (OpLoopMerge has one continue target).

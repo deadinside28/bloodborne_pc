@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader backend: the SPIR-V module being built for one shader (a Sirit module) with the
 // ids the emitters use: types, constants, interface variables, resources and helper functions.
 #pragma once

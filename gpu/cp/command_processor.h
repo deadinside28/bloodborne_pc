@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport cp: the command processor. Games submit command buffers (graphics: draw and constant
 // engine buffers; compute: ring buffers per queue); one thread (bb:GpuComm) decodes them in order,
 // keeps the register state, hands draws and dispatches to the renderer and does what the other

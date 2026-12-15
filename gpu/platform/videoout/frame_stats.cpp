@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: BB_FRAME_STATS=1: every 5 seconds, the flip rate, frame time spread and what the GPU
 // side spent its time on; long frames (over 40 ms) get a line of their own. BB_FRAME_LOG=path:
 // one CSV line per flip.

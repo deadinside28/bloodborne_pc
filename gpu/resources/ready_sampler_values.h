@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: S# -> Ready sampler specialization by value. Same contract as the image half: the
 // derivation is pure, the registration memo follows the table epoch; no entry is evicted.
 #pragma once

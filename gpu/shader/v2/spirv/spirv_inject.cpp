@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine shader injections: the DSL's statements as SPIR-V inside a v2 vertex module. The emitter
 // runs after EmitVertexEpilogue, so `clip` is the final clip-space position; it writes the same
 // built-in back. Variables are SSA values (the injection has no branches), and the push block is

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The texture cache: the registry of images by page, the guest pages each image watches, and
 // what guest and GPU writes to them do.
 #include "textures/texture_cache.h"

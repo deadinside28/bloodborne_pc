@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport BB_V2_COST=1 (diagnostics): the draw recording thread's own time in the parts of one
 // draw that the v2 path changed, without BB_SECTIONS. A section costs an rdtsc pair and an
 // atomic add on a line every thread touches; the v2 binder has one per descriptor, so with

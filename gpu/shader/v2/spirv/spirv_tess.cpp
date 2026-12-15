@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: the tessellation patch interface. GCN passes the patch through
 // LDS: the local stage writes the input control points there, the hull shader reads them and
 // writes the output control points and the per-patch attributes after them, and the domain

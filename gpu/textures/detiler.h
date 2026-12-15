@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport textures: converts surfaces between the GPU's tiled layouts and linear ones on the GPU
 // (textures/shaders/detile.comp): detiling for uploads, tiling for write-backs. One compute
 // pipeline per tile mode, texel size, sample count and direction, made on first use.

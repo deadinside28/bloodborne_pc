@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The game's trophies for the launcher's Trophies page: what the port keeps in the user folder.
 
 gpu/shim/bbport_trophies.cpp keeps <user>/trophy/<NP communication ID>/: unlocked.txt (the ids

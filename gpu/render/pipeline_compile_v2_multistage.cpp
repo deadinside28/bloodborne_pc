@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: BB_V2_MULTISTAGE, the whole LsHs (local+hull+domain) or EsGs
 // (export+geometry) pipeline through the v2 translator. One module per software stage, each keyed
 // by its program, its stage and the draw state it was built from (the tessellation constants or

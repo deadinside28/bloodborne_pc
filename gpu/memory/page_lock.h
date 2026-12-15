@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport memory: the lock of a tracked region. Four bytes, unlocked when zero (tables of them
 // live in zero-filled memory committed on first touch); spins briefly, as holders keep it for a
 // few page-bit updates, then sleeps on a futex. Usable from the fault handler.

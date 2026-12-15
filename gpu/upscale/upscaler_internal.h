@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: what the parts of the temporal upscaler share (vk_temporal_upscaler.cpp and the
 // upscaler_*.cpp files split from it): the debug dump helpers of upscaler_debug.cpp. Only those
 // files include it.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: an allocation that ran out of VRAM does not stop the game at once. The caches are told
 // (textures evict sooner, copies to VRAM wait), retired mirrors the GPU finished with are freed on
 // the next maintenance pass (the GPU thread; an allocator may run on any thread), and the

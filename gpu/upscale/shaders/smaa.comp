@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: SMAA 1x (Jimenez et al., third_party/smaa, MIT) on the game's finished LDR scene, before
 // the UI draws over it (upscale/vk_smaa.cpp). The three passes of the reference implementation as
 // compute: PASS 0 luma edges, PASS 1 blending weights, PASS 2 neighbourhood blending. The

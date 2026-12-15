@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader ABI v2: the second push-constant block a mod-injected vertex module reads.
 // It sits after Shader::PushData (128 bytes, the Vulkan minimum) and is declared only on a
 // pipeline whose vertex stage was generated with an injection, so no other pipeline pays for it.

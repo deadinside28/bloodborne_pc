@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the driver's VkPipelineCache kept on disk, user/cache/<serial>/driver.pcache.
 // The Vulkan header of the data names the vendor, the device and the pipeline cache UUID: a cache
 // of another driver/GPU is not loaded (an empty one is made instead). Saving runs on its own

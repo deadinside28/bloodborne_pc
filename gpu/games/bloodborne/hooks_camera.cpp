@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne: the camera and the HUD for any aspect ratio (camera parameters, HUD markers and
 // groups, the viewport), the free camera probe and the native mouse look. Split out of
 // gpu/shim/bbport_guest_hooks.cpp (2026-10-26).

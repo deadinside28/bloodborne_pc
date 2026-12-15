@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: render targets (CB/DB) of the draw being decoded, by base address. The command
 // processor calls NoteDrawTargets once per changed register package; readers (admission workers)
 // only look addresses up. Registration grows without evicting; a changed extent/format of the

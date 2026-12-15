@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the game's shader programs and the pipelines built from them. A program is a
 // guest shader (by the hash of its code) with its translated permutations; a pipeline is keyed by
 // the permutations of its stages and the fixed-function state. The GPU thread selects (and, when

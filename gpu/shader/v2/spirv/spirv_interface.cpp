@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: the shader interface. Vertex VGPR entry values are the fetch
 // shader's attributes (location = the fetch attribute's semantic, the old backend's vertex input
 // state) or the old prologue's vertex/instance ids; fragment VINTRP attributes are

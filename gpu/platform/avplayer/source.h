@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: one media source of the player: FFmpeg demuxing on one thread, video and audio decoding
 // on one thread each, into buffers the game allocated (its allocator callbacks). Video frames are
 // NV12 (pitch aligned to 64, height to 16), audio frames 16-bit PCM of up to 1024 samples.

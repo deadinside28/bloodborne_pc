@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: lift canonical divergent GCN EXEC patterns (if, if/else, early demote)
 // into structured per-lane SPIR-V control flow.
 #pragma once

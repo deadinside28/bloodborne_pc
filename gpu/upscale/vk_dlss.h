@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 IFreemz, bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // bbport: NVIDIA DLSS Super Resolution and DLSS Frame Generation through the optional bridge
 // (gpu/dlss_bridge, MIT; libbbport_dlss.so / bbport_dlss.dll), loaded at run time from next to

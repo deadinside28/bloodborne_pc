@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: which machine registers an ALU instruction writes. The SSA
 // builder collects definitions before translation; the translator uses the same rules (kept in
 // one place so phi insertion and renaming cannot disagree).

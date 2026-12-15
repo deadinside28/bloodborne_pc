@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport BB_V2_FLAT_STATS=1 (diagnostics): how a v2 stage's flat user-data record reached stage B.
 // Stage A copies it into the constant ring once per packet; stage B either binds that copy
 // (ring_hits) or falls back to a stream copy. The miss counters say which half broke: stage A

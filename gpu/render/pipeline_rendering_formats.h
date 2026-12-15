@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The attachment formats and sample counts of a graphics pipeline, derived from the
 // GraphicsPipelineKey alone: the pipeline's VkPipelineRenderingCreateInfo and a secondary command
 // buffer's VkCommandBufferInheritanceRenderingInfo must name exactly the same formats, and the

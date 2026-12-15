@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Integer attributes passed as smooth float varyings (Bloodborne's instanced objects pass
 // the instance index this way, then truncate it with v_cvt_u32_f32). AMD hardware interpolates
 // three equal values exactly; NVIDIA does not, and a value such as 0.99999994 truncates to 0 on

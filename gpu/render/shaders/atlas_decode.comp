@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the HUD atlas's copy for the port's key guide icons (vk_button_prompts.cpp): the game's
 // block-compressed image read through an UNORM view (its stored values, no sRGB decoding) into an
 // rgba8 image. Sampling a BC image works on every device; a blit from one left the copy empty on

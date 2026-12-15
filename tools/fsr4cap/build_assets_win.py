@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """FSR 4.1.1 assets on Windows, without Proton: build_assets.sh's Windows counterpart.
 
     build_assets_win.py <amd_fidelityfx_upscaler_dx12.dll 4.1.x> [loader DLL 2.x]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # bbport: builds the FSR 4.1.1 asset set for vk_fsr411.cpp from fsr4cap captures
 # (capture_<render>_<output> directories written by capture_all.sh; fp8/capture_* for the DLL's
 # FP8 matrix variant).

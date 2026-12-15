@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport cp: the fields of the PM4 packets the command processor acts on, read from their body
 // (the dwords after the header). Views are trivially copyable copies of the body, so a packet can
 // travel to another thread as bytes (Rasterizer::RunInOrder). Layouts: the CIK command processor.

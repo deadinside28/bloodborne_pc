@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Co-op addresses (BB_ONLINE=1): the game's own server, the shadNet server and its WebAPI.
 
 From run.py and the launcher of the Windows port of bbport. Messages,

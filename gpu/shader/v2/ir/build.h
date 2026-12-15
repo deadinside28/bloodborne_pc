@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: decoded GCN -> CFG -> structured tree -> SSA IR. `BuildIr`
 // takes the products of step 2 (no recomputation, so a corpus run can reuse them);
 // `BuildFromInstructions` is the convenience pipeline used by tests and small tools.

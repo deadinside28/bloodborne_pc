@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Run the production TAA shader on synthetic inputs, including undefined/invalid history.
 #include <cassert>
 #include <algorithm>

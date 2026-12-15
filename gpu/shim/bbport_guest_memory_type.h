@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport guest memory: the memory type a guest memory chunk lives in. One function for the
 // startup probes and the chunk allocator: the probe must validate exactly what the chunks later
 // take (the same type on the same GPU).

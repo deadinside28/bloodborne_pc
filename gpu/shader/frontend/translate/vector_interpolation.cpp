@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // VINTRP: attribute interpolation. Normally the host interpolates (P1 is dropped, P2 reads the
 // attribute and records the qualifier its barycentric VGPR stands for). Hosts that need it
 // interpolate manually from the per-vertex values; V_INTERP_MOV reads one vertex's value (with

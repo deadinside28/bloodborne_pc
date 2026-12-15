@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the canonical contributor and upstream attribution table. The table is the source
 // of the compile-time digests below and of the runtime .rodata digest; the renderer, the v2
 // shader path, the PM4 writers and --credits derive load-bearing constants from it. Changing,

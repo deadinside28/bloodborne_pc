@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: BB_V2_READY_FLAT_ROOTS - the recording CPU resolves a Ready draw's root
 // SRTs and its first dense V# slots with BbLayer::GpuMemory (in place or a VRAM mirror) and hands
 // the device addresses to the module as one row of a stream-ring buffer. A module then reads a

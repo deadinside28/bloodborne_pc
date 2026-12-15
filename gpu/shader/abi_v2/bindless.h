@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader ABI v2, bindless (BB_V2_BINDLESS=1): the global sampled-image and sampler arrays
 // live in set 1, and the per-draw indices are a block of the push constants that follows
 // Shader::PushData. A Vulkan sampled-image array holds one SPIR-V image type, so there is one

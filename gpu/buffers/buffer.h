@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport buffers: Vulkan buffers with their memory: VMA allocations (device local, upload,
 // readback, stream), sparse arenas (blocks bound on demand), and buffers over guest memory chunks
 // owned elsewhere. StreamBuffer: a ring of host-visible memory for per-draw data.

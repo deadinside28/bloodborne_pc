@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The replay playtests' runner and evaluator (tools/playtest.py, tools/playtest_eval.py) on
 fixtures: no game, no Vulkan. Run: python3 -m unittest discover -s tests -p test_playtest.py"""
 from paths import ROOT

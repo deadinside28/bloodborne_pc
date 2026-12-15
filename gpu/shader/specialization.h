@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader translator: what a compiled shader depends on beyond its program and runtime
 // info: the bound resources' types and formats, vertex input types and divisors. The key of
 // shader permutations (a module is recompiled when it differs).

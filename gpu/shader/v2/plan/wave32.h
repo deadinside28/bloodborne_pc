@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: conservative static analysis of 64-lane wave dependencies.
 // A program is eligible for Wave32 execution (BB_V2_AUTO_WAVE32=1) only when it is strictly
 // lane-independent and uses no subgroup collectives, wave-mask values (EXEC/VCC/Ballot),

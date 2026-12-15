@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: VOP1/VOP2/VOP3 arithmetic. A value computed from VGPR sources
 // is varying even when every source is an SGPR; a value copied from a uniform SGPR stays
 // uniform even in a VGPR. Wave-wide results (VCC/EXEC masks) are uniform. Floating results pass

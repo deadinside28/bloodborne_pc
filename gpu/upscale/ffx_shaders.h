@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport upscale: FSR 3.1 frame generation passes built in this tree (ffx_shaders.cpp).
 #pragma once
 

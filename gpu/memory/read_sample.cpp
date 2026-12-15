@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport BB_READ_SAMPLE=lo-hi[,lo-hi...] (diagnostics, Linux): how much the CPU reads guest memory
 // the GPU reads (whether a heap could live in VRAM through ReBAR, where CPU reads are slow). Every
 // 200 ms, 16 random 64 KiB windows of the ranges that are plain read-write (no trap of another

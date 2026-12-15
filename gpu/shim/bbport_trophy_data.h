@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the game's trophy data without the system around it (bbport_trophies.cpp; the layout
 // and the key scheme as shadPS4's trp.cpp and np_trophy.cpp have them). trophy00.trp in
 // sce_sys/trophy is a package of named entries (big-endian header, 64-byte entries from 0x60);

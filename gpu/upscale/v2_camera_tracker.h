@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the camera of any game, read from the buffer its G-buffer vertex program multiplies
 // POS0 by (the v2 motion plan, shader/v2/plan/motion_plan.h), not from Bloodborne's 864-byte
 // scene constants. Pure functions without Vulkan: tests/test_v2_universal_motion.cpp checks them.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport Windows: the POSIX file and time calls of the runtime (src/, C) with Linux semantics
 // (posix_win32.cpp): struct stat with st_mtim/st_blocks, dirent with d_type, directory fds
 // (O_DIRECTORY, openat, fstatat, fdopendir, dirfd), pread/pwrite at an offset without moving

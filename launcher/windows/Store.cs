@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The launcher's data: the settings schema (launcher/settings_schema.json, shared with the Linux
 // launcher), the launcher's settings.json (%APPDATA%\bbport-launcher, read by bbport-run.exe --play)
 // and bbport.ini (the game's settings, which its in-game menu edits too).

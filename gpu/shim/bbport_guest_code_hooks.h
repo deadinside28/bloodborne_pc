@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: observers in a game's own code (any game). At a byte-checked run of whole instructions
 // (at least 5 bytes, nothing relative to the instruction pointer) a jump goes to a trampoline that
 // saves every general register, the flags, MXCSR and the YMM registers into a snapshot, calls a

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, compute slice: BB_SHADER_V2=on (and BB_SHADER_V2_COMPUTE not =0) routes
 // a dispatch through a v2 compute module. The module is translated with the dispatch's
 // COMPUTE_* state (LocalSize, the TGID SGPRs, the user-data count and the LDS window), and the

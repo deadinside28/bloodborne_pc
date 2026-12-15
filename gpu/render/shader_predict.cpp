@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: shader recipe experiments and pack tools (Linux only, they fork their workers,
 // except MergeMetas, which runs on Windows one target after another):
 // shader input prediction (PredictTest), another player's cache metadata merged into a recipe

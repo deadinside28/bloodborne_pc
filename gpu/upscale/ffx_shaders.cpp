@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport upscale: FSR 3.1 frame generation passes built in this tree (CMake add_ffx_shader) in
 // place of the packaged ones (the FFX Vulkan backend's ffxVkShaderOverride). The SDK's GLSL with
 // its resources and bindings unchanged; the changes make them faster on the GPUs the port runs

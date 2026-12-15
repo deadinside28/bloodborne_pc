@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the pipeline state set by commands rather than baked into pipelines
 // (viewports, depth and stencil tests, rasterizer switches, blend constants...). Setters mark
 // what changed; CommitWith hands each change to the recorder as a small command holding only

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: physical cores of their own for the two threads every frame waits for (the draw
 // pipeline's stages: bb:GpuComm and bb:DrawRec). With SMT the scheduler put busy threads on their
 // sibling hardware threads: a heavy scene (1500 draws a frame) ran 16% slower on 6 cores / 12

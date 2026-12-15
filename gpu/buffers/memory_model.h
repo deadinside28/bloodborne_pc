@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport buffers: how the GPU side reaches the game's memory. The GPU uses the game's direct
 // memory where it is (its chunks are exported to or imported by Vulkan) and keeps what it reads
 // often in VRAM copies; writers announce their writes (no page protection). A driver that cannot

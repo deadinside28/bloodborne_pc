@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: transfers between buffers and images recorded on the draw scheduler, with the
 // barriers they need. Buffer accesses since the last barrier are tracked by range (a transfer
 // over a range written before, or writing one read before, flushes a barrier first); image

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport upscale: frame generation. Frames made between each two of the game's are shown between
 // them, evenly spaced. Two providers (BbSettings::frame_generation):
 //  - FSR 3.1 frame interpolation (the portable Vulkan interface of FSR-Vulkan, in

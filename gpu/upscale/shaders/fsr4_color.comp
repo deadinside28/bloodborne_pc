@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: FSR 4 takes its colour as linear light and has no setting for display-encoded input.
 // The scaled presets feed it the game's tonemapped frame (sRGB-encoded): decoded here into a
 // linear rgba16f image first, and its output encoded again (ENCODE, in place) before the UI

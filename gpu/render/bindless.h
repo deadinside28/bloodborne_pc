@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport renderer, bindless (BB_V2_BINDLESS=1): the global set-1 sampled-image and sampler
 // arrays. A view gets one slot per (view, layout): a layout change takes another element and
 // writes its descriptor with the new layout instead of rewriting an element an in-flight

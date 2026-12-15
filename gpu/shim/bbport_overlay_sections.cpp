@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the overlay menu's sections (upscaler, reactive mask, output, game effects, frame rate
 // limit, shaders); Menu() in bbport_overlay.cpp puts them one under the other.
 #include "bbport_overlay_internal.h"

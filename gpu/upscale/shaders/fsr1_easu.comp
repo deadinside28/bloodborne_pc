@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // FSR 1 EASU (upscaler fsr1): the finished frame (the scene's w x h at the top left of a
 // iw x ih image) scaled to the output, spatially; RCAS (taa_sharpen) sharpens it afterwards.
 // The constants follow FsrEasuCon (ffx_fsr1.h), computed here from the sizes.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: BB_VERTEX_LAYOUT_MEMO caches the pure CPU part of a draw's dynamic vertex input:
 // GraphicsPipeline::GetVertexInputs and the merge of its streams into guest-memory ranges. The
 // cache key is the pipeline, the two instance step rates and the packet's V#s; the resolved host

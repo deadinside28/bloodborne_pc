@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The launcher's settings, choices and helpers without a window (bbport_launcher.py and its page
 modules import them all; tests use them without GTK)."""
 

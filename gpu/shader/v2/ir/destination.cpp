@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 3: typed values -> machine registers. A 64-bit value becomes two
 // adjacent 32-bit variables (SGPR/VGPR pairs); VCC/EXEC half writes rebuild the whole mask; the
 // result modifiers (omod/clamp) are applied before this step by the vector translator.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: one GPU clock value of the command processor (an end-of-pipe timestamp, COPY_DATA from
 // the GPU clock; vk_timestamps.cpp). A Vulkan timestamp (device ticks) becomes the PS4's GPU
 // clock, 100 MHz, in the host clock's time line: base + (ticks - base ticks) * ratio, the ratio a

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: BB_V2_GPU_FLAT_PREP. The recording CPU writes one compact input record
 // per Ready draw; a compute shader turns it into a device-local ReadyGpuDrawRow from the
 // pipeline's immutable plan and the Set 2 tables. The compute dispatch must be recorded before

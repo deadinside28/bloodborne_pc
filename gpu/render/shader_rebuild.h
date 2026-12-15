@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: translating the pipeline cache's recorded shader inputs again after an update
 // that changed the shader compiler's output (shader_rebuild.cpp), before the game maps its memory.
 // The same inputs without the game's code are the shader recipes shipped with the port: a new

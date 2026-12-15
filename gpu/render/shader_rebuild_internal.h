@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: what shader_rebuild.cpp and shader_predict.cpp share: the recipe pack's types,
 // the game's shader bundles, the guest memory a translation maps, and the file helpers
 // (defined in shader_rebuild.cpp). Only those two files include it.

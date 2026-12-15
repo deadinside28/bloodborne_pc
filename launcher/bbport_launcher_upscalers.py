@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The launcher's upscaler files: FSR 4.1.1 build from AMD's DLL, FSR 4.1.2 driver models, NVIDIA's DLSS libraries."""
 
 from bbport_launcher_common import *  # noqa: F401,F403

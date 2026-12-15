@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Based on godlyfast/bloodborne_pc@006fa719 by Tim: whether a clear shader (cs 8b355b5a) may be
 // replaced by a Vulkan clear of the image the texture cache holds at its target
 // (Rasterizer::IsComputeImageClear). vkCmdClearColorImage writes the color in the image's create

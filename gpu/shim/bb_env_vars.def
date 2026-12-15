@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: every environment variable the port reads (BB_*), with what it does: one
 //     BB_ENV(NAME, KIND, "what it does")
 // per variable, by kind and name. The C/C++ code reads them through bb_env.h; scripts/env_vars.py

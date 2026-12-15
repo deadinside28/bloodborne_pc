@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_TSHARP_INDEX: the host mirror of the Ready Set 2 image/sampler table's
 // (sharp, spec) -> bindless index mapping. The GPU table is the authority; this copy answers the
 // draw's own Resolve at record time, when its published sequence is already covered. Entries are

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine BB_V2_MATERIAL_MEMO: a v2 fragment stage's whole bindless image/sampler bundle, keyed by
 // the material descriptor table's identity instead of the resolved T#/S# words. With stage A's
 // snapshot of every table root (BB_V2_STAGEA_TABLES) the identity is the descriptor bytes

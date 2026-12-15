@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* bbport: the game's files read from an Android phone over adb, each fetched when the game first
  * opens it, instead of a full copy beforehand (BB_APP0_ADB=<the game's folder on the phone>, e.g.
  * /sdcard/bloodborne/CUSA03173; BB_ADB: adb's path, default "adb").

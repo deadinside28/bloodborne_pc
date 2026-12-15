@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: bb-probe --scan-shaders, the game's shader programs found in its files before
 // it runs. See shader_scan.h for the format; shader_rebuild_internal.h shares the parser.
 #include "render/shader_scan.h"

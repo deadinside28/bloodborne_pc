@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: the SPIR-V generator on synthetic programs. These tests build
 // the whole pipeline (CFG, dominance, structured tree, SSA IR, resource plan) so the emitter is
 // exercised through its real inputs: a multi-word scalar load (the regression that produced

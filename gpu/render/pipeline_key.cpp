@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: what a draw's pipeline is made of: the runtime info of its stages, the graphics
 // and compute pipeline keys from the registers, and the stages bound. Split out of
 // pipeline_cache.cpp (2026-10-26).

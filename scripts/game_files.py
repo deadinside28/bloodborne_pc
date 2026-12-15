@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The game's files, with the update folder's copies taking the place of the base game's.
 
 The same rule as the runtime (src/runtime_file.c): BB_UPDATE_DIR names the update folder;

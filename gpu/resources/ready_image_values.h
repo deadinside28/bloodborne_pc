@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: T# -> Ready image specialization by value. The derivation is a pure function of the
 // resolved T# words and the plan's usage/force-degamma bits; only the GPU registration memo goes
 // stale. No entry is evicted: the table grows, and a failed growth is reported as "unavailable"

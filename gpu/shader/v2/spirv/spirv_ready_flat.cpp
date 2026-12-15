@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: BB_V2_READY_FLAT_ROOTS. The recording CPU resolves a Ready draw's root
 // SRTs and its first dense V# slots into device addresses (render/v2_ready_flat.cpp) and pushes
 // the ReadyFlatArgs row's BDA. This file reads a pushed root word or typed V# element straight

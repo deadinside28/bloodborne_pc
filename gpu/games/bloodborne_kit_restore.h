@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne (1.09): BBSC's hunter's kit undone when BBSC is off. With BBSC on, its kit (Hunt
 // Bell, Kin Bell, Bloodlust Bell, Duel Bell, Parting Blank) replaces the vanilla bells and the
 // Silencing Blank, which it takes out of the character's items and storage box; that is in the

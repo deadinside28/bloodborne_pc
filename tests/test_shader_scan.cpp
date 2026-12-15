@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bb-probe --scan-shaders: the OrbShdr parser and the DCX inflater (render/shader_scan.h).
 #include <array>
 #include <cstdio>

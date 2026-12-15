@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // bbport: BufferCache, who wrote what: CPU writes the game's hooks announce (assets, fresh
 // ranges), late and large GPU writes, precise uploads, shadow copies and the copy-backs they

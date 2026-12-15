@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport textures: a guest image on the host: its Vulkan image (one per sample count it has been
 // used with), its views, its layout and access state for barriers, and what the cache knows of
 // it (dirty flags, the pages watched, when it was used).

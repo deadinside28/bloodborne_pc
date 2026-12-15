@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the flat per-thread memo in front of the Ready by-value registry (see the header).
 #include "resources/ready_value_cache.h"
 

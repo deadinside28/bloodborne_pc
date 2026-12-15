@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport textures: the cache of guest images on the host. Images are found by address and
 // description (FindImage: an exact match, else one resolved from the overlapping images: a
 // subresource view, an expanded or recreated image, or a new one), kept up to date with guest

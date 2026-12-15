@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport guest memory: the state and functions its parts share (bbport_guest_memory.cpp: the
 // choice of model, Install and the lookups; _chunks.cpp: chunks made by Vulkan or imported whole;
 // _lazy.cpp: lazy imports of the memfd (udmabuf / host import); _probes.cpp: the startup checks of

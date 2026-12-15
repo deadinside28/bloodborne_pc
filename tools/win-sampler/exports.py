@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Names sampler.exe samples in system DLLs by their nearest export (no PDBs needed).
 
     python exports.py SAMPLES.txt MODULE_NAME [TOP]"""

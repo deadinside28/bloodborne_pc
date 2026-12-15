@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport textures: what an image is in guest memory and on the host: its format and size, its
 // mip levels and layers, and where each level lies in the guest's memory (tiling).
 #pragma once

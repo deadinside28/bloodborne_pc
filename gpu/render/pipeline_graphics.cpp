@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Graphics pipelines: the fixed-function state from the pipeline key, the translated and the
 // generated stages, and the frame picker's ID variant.
 #include <algorithm>

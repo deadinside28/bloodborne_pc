@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: memory within rel32 reach (+-2 GiB) of the game's code, for hook trampolines and the
 // stubs and data the port's patches jump to and address RIP-relative. One search for all of them
 // (guest code hooks, frame rate, game menu, Gnm census).

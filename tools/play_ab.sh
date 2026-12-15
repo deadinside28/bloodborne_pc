@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # A/B play session with per-frame statistics: bash tools/play_ab.sh MODE [ENV=VALUE...]
 # MODE names the run (out/ab_MODE_<time>.log/.frames.csv). Extra ENV=VALUE pairs are passed to
 # run.sh. Runs in the foreground; close the game to end it.

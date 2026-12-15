@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport Windows: mmap, munmap, mprotect and fallocate (sys/mman.h, bbport_posix_c.h) with the
 // Linux semantics the runtime's guest memory relies on (src/runtime_memory.c).
 //

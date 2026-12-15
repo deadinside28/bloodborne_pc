@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: one complete line of output in a single write. The game's stdout and stderr are
 // unbuffered and go to one pipe, which the launchers read line by line; printf writes each piece
 // of a line on its own, so the lines of two threads could mix ("Co-op: gpu Infowarning: ...").

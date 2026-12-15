@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: dominators and post-dominators of the CFG. The virtual exit node
 // (Program::exit) represents the end of the program; loops that never reach it have no
 // post-dominator (NoBlock).

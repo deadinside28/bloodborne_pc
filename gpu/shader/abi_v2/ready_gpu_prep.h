@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: BB_V2_GPU_FLAT_PREP, the compute-side half of the Ready ABI. A compact
 // 52-byte push block names the pass constants once and the draw's row with a 4-byte id; a compute
 // shader builds that row (flat roots, V# slots, T#/S# bindless indices, user data) from an

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* Reverse engineering aids, off unless their variables are set: a hardware watchpoint on the
  * game's memory, on every thread, through perf_event breakpoints of this process (no ptrace),
  * counting the instructions that touch it by address, every 5 s. Set from the pad reads

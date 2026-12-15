@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne (1.09): BBSC's hunter's kit undone when BBSC is off (bloodborne_kit_restore.h).
 //
 // Reverse engineering: BBSC's (gpu/bbnet20/bbsc/core/bloodborne_re.cpp, "The BBSC hunter's kit"),

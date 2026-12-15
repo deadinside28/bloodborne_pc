@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport memory: where the guest's faults on watched pages come from (frame statistics): which
 // game functions write GPU memory and which textures they write, to replace page watching by
 // explicit hooks. Lock-free tables, safe in the fault handler.

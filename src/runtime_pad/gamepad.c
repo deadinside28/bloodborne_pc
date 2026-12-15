@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* runtime_pad.c part: which SDL gamepad drives the game (BB_GAMEPAD), the test virtual pad; the guest libc heap report.
  * #included by runtime_pad.c in order (one translation unit: it shares that file's
  * statics); not compiled on its own. */

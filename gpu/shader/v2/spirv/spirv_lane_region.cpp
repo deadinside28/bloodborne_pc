@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, BB_V2_LANE_REGIONS: a lane region is a structured if on the lane's EXEC
 // bit. The instructions between LaneRegionBegin and LaneRegionEnd run in the active lanes only;
 // the LaneSelects flagged FlagRegionMerge right after the end become OpPhi of the value the

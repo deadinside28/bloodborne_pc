@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: BB_V2_VSHARP_INPLACE — the v2 module reads a read-only V# where the game's memory is
 // (the device address of the imported guest chunk), instead of a copy in the constant ring.
 //

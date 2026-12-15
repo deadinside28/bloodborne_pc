@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """tools/fsr4cap/driver_model.py: which DLL holds FSR 4.1.2's providers and which device checks
 `force` answers (synthetic PE32+ files with the RTTI chain the tool walks: type descriptor ->
 complete object locator -> vtable -> slot 2). build_assets.sh patches the upscaler DLL itself when

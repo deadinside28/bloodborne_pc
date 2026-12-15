@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # tools/fsr4cap/verify.sh <fsr4cap dir> [frames]: runs AMD's FSR 4.1.1 DLL (fsr4cap.exe under
 # Proton, proton.sh) and the Vulkan replay (out/gpu/fsr4-bench --fsr411, assets in BB_FSR411_DIR
 # or fsr4_411) on the same pseudo-random inputs for several sizes and both models, and compares

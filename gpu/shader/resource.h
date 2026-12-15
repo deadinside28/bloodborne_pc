@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport shader translator: the resources a shader binds. Each is described by where its sharp
 // is read at draw time (SharpFetch: per dword a flat user data slot or an immediate), the post
 // operation the shader applied to the sharp, and how the shader uses it. The push data block

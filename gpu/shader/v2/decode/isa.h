@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: the GCN3 instruction types the table-driven decoder produces. The
 // opcode numbers and formats come from gpu/gcn/isa_table.inc (generated from Mesa ACO, MIT);
 // no part of this module includes the old shadPS4 frontend.

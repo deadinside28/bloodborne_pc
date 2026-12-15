@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport memory: which pages of GPU-used memory the CPU changed (to upload before the GPU reads
 // them) and which the GPU changed (to copy back before the CPU reads them, readbacks). Kept per
 // region of 4 MiB as bits, each region with its lock; pages the CPU has not changed are watched

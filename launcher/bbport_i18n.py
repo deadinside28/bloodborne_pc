@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Launcher translations. The Russian text is the key; other languages are looked up by it.
 
 ui_language in the launcher settings: "ru", "en", "pt_BR", "zh_CN" or "" (the system locale:

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the driver's per-stage statistics of created pipelines (BB_SHADER_STATS) and
 // bb-probe --shader-stats, which opens a cache copy, creates its pipelines as the game does
 // (PipelineCache::WarmUp) and writes the statistics. Static proxies, not a GPU-time measurement.

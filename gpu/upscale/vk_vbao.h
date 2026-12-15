@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: GT-VBAO (ground-truth AO with a visibility bitmask, Therrien et al. 2023) in place of the
 // game's SSAO. The game keeps its own AO passes; after the last one the AO target is overwritten
 // with VBAO computed from the scene depth, so the game's lighting uses it as its own. The game

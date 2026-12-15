@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: the whole-function state-machine fallback. The structured
 // emitter's predecessor relation does not survive the switch (every case is entered from the
 // dispatch block), so phi results and every value used outside its defining block are kept in

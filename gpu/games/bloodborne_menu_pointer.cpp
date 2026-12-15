@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne (1.09): the mouse as a pointer in the game's Scaleform menus.
 //
 // Reverse engineering (addresses are offsets in the 1.09 executable, image at 0x800000000; the

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The update folder rules (the runtime's find_update_dir) and preparation from it."""
 from paths import ROOT  # noqa: F401  (adds scripts/ to sys.path)
 import contextlib

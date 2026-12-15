@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine: the register half of the remembered pipeline selection (PipelineCache::
 // TryRememberedSelection; the other half: each stage's program hash and specialization checked
 // again).

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: render-side V# binding helpers extracted from BufferCache and Rasterizer (null V#
 // buffer, formatted in-place sync, writable in-place bind/bookkeeping, set-0 robustness gate,
 // and exact TCS hull-factor elision accounting).

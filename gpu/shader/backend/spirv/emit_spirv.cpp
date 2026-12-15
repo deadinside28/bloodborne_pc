@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The SPIR-V backend's driver: each IR instruction goes to its Emit<Opcode> function (operands
 // converted by the function's parameter types), the abstract syntax list becomes structured
 // control flow, and the module gets its capabilities, entry point, execution modes and float

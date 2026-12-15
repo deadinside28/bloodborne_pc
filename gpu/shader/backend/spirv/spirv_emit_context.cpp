@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The SPIR-V module state of one shader: types and constants, the interface (push data,
 // builtins, attributes per stage), buffers, images and samplers, LDS, and helper functions
 // (10/11-bit floats, DMA reads through the page table, paged buffer pointers).

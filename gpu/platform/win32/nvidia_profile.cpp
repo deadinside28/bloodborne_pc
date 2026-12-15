@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport Windows: "Power management mode" of this executable in the NVIDIA driver's profiles.
 //
 // With the driver's default mode (optimal power) the GPU picks its clocks from how busy it is.

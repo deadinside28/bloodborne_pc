@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the v2 shader modules on disk: their key, their entry, and the preload that
 // makes a pipeline key naming them usable at the next start (pipeline_store.cpp is the old
 // pipeline cache's entries and WarmUp's other stages).

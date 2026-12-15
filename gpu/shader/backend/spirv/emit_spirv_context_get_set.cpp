@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Reads and writes of the shader's interface: user data (push constants), the flattened user
 // data, constant buffers, input/output attributes and builtins, tessellation attributes and
 // patches, and buffer loads/stores (bound buffers, or the page table for paged ones).

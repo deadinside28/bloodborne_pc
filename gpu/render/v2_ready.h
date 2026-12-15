@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: GPU-side "ready" draw state manager (BB_V2_READY). Owns the Set 2
 // descriptor set/layout, shared 168-byte push pipeline layout, open-addressed 8-way T#/S# GPU
 // hash tables, host miss/miss-epoch handling, and pass-boundary coherence.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: Rasterizer, fences, labels, timestamps and occlusion results the guest observes, written
 // when the GPU has done the work before them, and the GPU watchdog.
 

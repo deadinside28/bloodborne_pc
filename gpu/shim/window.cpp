@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: SDL3 window for the Vulkan swapchain (X11 or Wayland).
 #include <array>
 #include "shim/bb_env.h"

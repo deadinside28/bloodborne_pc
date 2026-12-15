@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: what the Rasterizer's source files share (render/raster_*.cpp): includes, the
 // register accessors of the draw being recorded, small helpers.
 #pragma once

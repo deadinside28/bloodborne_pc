@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: BB_V2_STAGEA_TABLES' SRT root snapshots. Stage A copies a v2 root table into the
 // constant ring and also keeps the packet's copy of the words for stage B's CPU-side descriptor
 // resolution; this cache holds those bytes in ordinary memory so a ring-memo hit fills the packet

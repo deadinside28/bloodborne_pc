@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The Mods section's own cards, as the Linux launcher has them (launcher/bbport_launcher_content.py):
 // the mods folder with its mods in load order (mods.json: order and the ones turned off; run.py
 // gives them to scripts/mods.py, whose content_root this follows) and the third-party shadPS4 XML

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport renderer, v2 draw series census (BB_V2_SERIES_CENSUS=1): the distribution of runs of
 // table draws whose recording state is identical and why a run ends. It decides whether merging
 // consecutive draws into one vkCmdDrawIndexedIndirect is worth building for a scene.

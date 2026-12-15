@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport renderer, bindless step 1 (BB_V2_BINDLESS=1): the slot allocation of the global set-1
 // arrays, without Vulkan so the tests can exercise it. A slot belongs to one view or sampler
 // (its key) until the owner goes away; a released slot is retired at the tick of the submission

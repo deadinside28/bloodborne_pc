@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: a striped open-addressing table for the Ready by-value registry. Readers take a stripe's
 // shared lock and copy a value; a writer (the fold thread or an admission worker) takes it
 // uniquely. The table grows by doubling and never evicts: a live entry is only lost when the

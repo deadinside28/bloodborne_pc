@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: getting a draw's pipeline: prepared by the workers, found in the cache, or
 // compiled (on this thread or in the background, with the compile time measured), and the shader
 // modules. Split out of pipeline_cache.cpp (2026-10-26).

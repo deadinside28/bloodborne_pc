@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bine BB_CHUNK_COHERENCE: one change counter per 64 KiB chunk of the guest's address space
 // below 2^40, bumped wherever the CPU side's data in a chunk may have changed. A binding memo
 // that keeps the digest of its chunks' counters is stale only when its own chunks changed, not

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: object motion vectors for temporal upscaling (docs/ROADMAP.md, step 1).
 //
 // G-buffer shaders preserve clip positions for the exact indexed range of each draw.

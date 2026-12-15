@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: SPIR-V types, constants, SSA value materialization and the
 // register values a program has on entry. SGPR entry values are ordinary wave-uniform loads
 // from the user-data block; VGPR entry values are vertex attributes, an unresolved VINTRP input,

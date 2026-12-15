@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: the FP execution modes a v2 module declares. The old backend's SetupFloatMode
 // builds them from the stage's GCN denorm/round registers and the device's float-controls
 // support; both v2 binders (graphics and compute) go through here, so the modules mean the same

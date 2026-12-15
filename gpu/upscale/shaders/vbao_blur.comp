@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: edge-aware denoise of the raw VBAO (vbao.comp): a 5x5 Gaussian whose taps are weighted
 // down by their view-depth and normal differences, so the AO does not bleed across depth edges or
 // wash out the normal-map detail (mortar lines, carvings). Writes the

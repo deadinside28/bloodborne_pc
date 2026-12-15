@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: BB_SHADER_V2=verify, the per-draw proof that a v2 draw renders what the
 // old pipeline renders. For every draw the v2 pair is bound to, the same draw is recorded twice
 // into two scratch colour targets of the target's format: once with the old pipeline (both old

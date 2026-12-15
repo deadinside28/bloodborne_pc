@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The game's buffer copy compute shader done as buffer copies: its control buffer lists
 // (destination, source, count) records of one stride; copies close together are grouped so
 // that each group needs one source and one destination buffer, and each group is one dispatch

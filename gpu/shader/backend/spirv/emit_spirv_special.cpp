@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Prologue and epilogue code (per-vertex attributes, workgroup index, buffer properties; the
 // depth range and clip space conversions, object motion vectors, the UI edge stretch), discard,
 // geometry emission, debug printf and the clock.

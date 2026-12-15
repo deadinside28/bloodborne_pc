@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // BB_V2_READY_UNIFORM_READS: a GCN scalar load (S_LOAD/SRT) is wave uniform, but the Ready
 // reader's page table and physical loads are ordinary SSBO/BDA accesses. The driver's
 // divergence analysis cannot see that the SRT base came from a uniform per-draw table, so it

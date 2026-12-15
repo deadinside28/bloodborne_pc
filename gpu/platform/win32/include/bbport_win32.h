@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport Windows: included first in every GPU library source (CMake -include). The few libc
 // functions glibc has and the UCRT does not, and sigsetjmp (bbport_jmp.h).
 #pragma once

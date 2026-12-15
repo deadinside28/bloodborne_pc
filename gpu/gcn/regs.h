@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport gcn: the GPU's register file as the command processor keeps it: 0xD000 dwords in four
 // banks (config 0x2000, SH 0x2C00, context 0xA000, uconfig 0xC000), the registers the
 // translator reads named at their word index (the comments give the first register of each),

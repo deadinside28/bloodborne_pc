@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/v2_ready_gate.h"
 #include "render/v2_ready.h"
 #include "render/v2_ready_census.h"

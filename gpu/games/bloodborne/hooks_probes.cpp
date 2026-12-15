@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Bloodborne: reverse engineering probes (BB_RE_ANALOG, BB_RE_CAMSTICK, BB_RE_CAMERA,
 // BB_RE_ENTRY, BB_RE_ADVANCE): who calls what, with which values. Diagnostics only. Split
 // out of gpu/shim/bbport_guest_hooks.cpp (2026-10-26).

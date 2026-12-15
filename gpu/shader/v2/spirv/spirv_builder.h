@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: internals of the SPIR-V builder. The class is deliberately one
 // object per program: type, constant and value caches must not leak between modules, and every
 // failure carries the machine opcode or the memory kind that was outside the first slice.

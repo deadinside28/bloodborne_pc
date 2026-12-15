@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport: the by-value registry's per-thread front (BB_V2_READY_ADMIT_FAST). A draw asks the
 // striped table the same T#/S# value every frame; that read costs a shared lock, the table's
 // eight-word hash and a 60-byte copy. The derivation is a pure function of the key, so a thread

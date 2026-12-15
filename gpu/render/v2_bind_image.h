@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, runtime binder: the image and sampler variants of one plan slot. The
 // old path's BindTextures reads the T#/S# from the flattened user data, applies the rewrites
 // the frontend recognized (sampler edits, cube), builds the view with ImageViewInfo and binds

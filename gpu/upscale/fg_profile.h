@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport upscale: BB_FG_PROFILE=1 (diagnostics): GPU time of each pass of FSR 3.1's frame
 // generation (optical flow and interpolation), from timestamps written before each of its compute
 // jobs (the FSR bridge's job hook), averaged and printed every 300 frames.

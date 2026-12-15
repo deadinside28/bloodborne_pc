@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, runtime slice 1: the program-only part of the ABI adapter's gate. It
 // accepts exactly the VS/PS programs whose translated form needs nothing from the draw except
 // the user-data block: no descriptors at all, the interpolation forms the emitter models

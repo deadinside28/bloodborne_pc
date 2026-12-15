@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2: what a program says about its role in a frame, read from the SSA IR for
 // the temporal upscaler. The result depends on the program (and the stage prologue layout the
 // module is keyed by) only, never on a draw's register state, so it is part of the cached module.

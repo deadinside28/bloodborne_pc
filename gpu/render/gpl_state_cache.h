@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: compact self-learning disk cache of observed per-stage GPL states
 // (`user/cache/<serial>/gpl_states.bin`). Stores individual VS / PS / CS StageInfo descriptors
 // without (VS, PS) pairs or manual shader_recipes.bin, and invalidates cleanly on v2/Ready

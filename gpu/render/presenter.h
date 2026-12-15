@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Copyright 2026 bbport contributors
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // bbport render: from the game's display buffers to the window. Owns the Vulkan device, the
 // schedulers and the rasterizer. A flip is prepared on the command processor's thread (the
 // display buffer through the display encoding into a frame image, recorded with the
