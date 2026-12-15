@@ -21,7 +21,7 @@ let
   # DLSS (a build with DLSS_SDK_ROOT): the bridge, NVIDIA's runtime library and its license, as
   # NVIDIA's RTX SDK license allows in an application. Without them the launcher lets the player
   # choose NVIDIA's library (the bridge is still needed).
-  dlssFiles = [ "out/libbbport_dlss.so" "out/NVIDIA-DLSS-LICENSE.txt" "out/gpu/libbbnet20.so" ];
+  dlssFiles = [ "out/libbbport_dlss.so" "out/NVIDIA-DLSS-LICENSE.txt" "out/gpu/libbbnet20.so" "out/gpu/libbine_core.so" ];
   isNgx = rel: lib.hasPrefix "out/libnvidia-ngx-dlss.so." rel || lib.hasPrefix "out/libnvidia-ngx-dlssg.so." rel;
   src = builtins.path {
     name = "bbport-src";
@@ -237,9 +237,13 @@ pkgs.stdenv.mkDerivation {
     install -m755 out/bb-probe $d/bin/bb-probe
     install -m755 out/bb-gpu-capabilities $d/bin/bb-gpu-capabilities
     install -Dm755 out/gpu/libbbgpu.so $d/bin/gpu/libbbgpu.so
+    if [ -f out/gpu/libbine_core.so ]; then
+      install -Dm755 out/gpu/libbine_core.so $d/bin/gpu/libbine_core.so
+      ${pkgs.binutils-unwrapped}/bin/strip --strip-debug $d/bin/gpu/libbine_core.so 2>/dev/null || true
+    fi
     # Their debug info names the build environment's headers (the full GCC, Vulkan headers): Nix
     # took those for dependencies, ~300 MB. Symbols stay (crash reports).
-    ${pkgs.binutils-unwrapped}/bin/strip --strip-debug $d/bin/bb-probe $d/bin/bb-gpu-capabilities
+    ${pkgs.binutils-unwrapped}/bin/strip --strip-debug $d/bin/bb-probe $d/bin/bb-gpu-capabilities $d/bin/gpu/libbbgpu.so 2>/dev/null || true
     # The online module (gpu/bbnet20), when the build has it.
     if [ -f out/gpu/libbbnet20.so ]; then
       install -Dm755 out/gpu/libbbnet20.so $d/bin/gpu/libbbnet20.so
