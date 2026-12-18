@@ -4,6 +4,7 @@
 from paths import ROOT
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -101,6 +102,47 @@ class PackagedVulkanTests(unittest.TestCase):
         cache = Path(self.env["LD_LIBRARY_PATH"].split(":")[0])
         self.assertEqual((cache / glsi.name).resolve(), glsi)
         self.assertEqual((cache / own.name).resolve(), own)
+
+    def test_driver_update_under_the_same_cache_key_replaces_stale_links(self):
+        # #471: after a driver update the cache directory was the same one and still held links
+        # into the removed version. The key is the ICD's resolved path and mtime: here an
+        # unversioned ICD file whose mtime does not change (as in an image's /usr) keeps it.
+        def install(version):
+            os.utime(self.library("libGLX_nvidia.so.0"), ns=(0, 0))
+            core = self.library(f"libnvidia-glcore.so.{version}")
+            allocator = self.library(f"libnvidia-allocator.so.{version}")
+            soname = self.libs / "libnvidia-allocator.so.1"
+            soname.unlink(missing_ok=True)
+            soname.symlink_to(allocator.name)
+            return core, allocator
+
+        (self.libs / "gbm").mkdir()
+        (self.libs / "gbm" / "nvidia-drm_gbm.so").symlink_to("../libnvidia-allocator.so.1")
+        self.manifest()
+        start = dict(self.env)
+        old_core, old_allocator = install("620.73.04")
+        self.configure()
+        cache = Path(self.env["LD_LIBRARY_PATH"].split(":")[0])
+        gbm = Path(self.env["GBM_BACKENDS_PATH"].split(":")[0]) / "nvidia-drm_gbm.so"
+        self.assertEqual((cache / "libnvidia-allocator.so.1").resolve(), old_allocator)
+        self.assertEqual(gbm.resolve(), old_allocator)
+        # Not the launcher's: a regular file under a library's name stays as it is.
+        own = cache / "libnvidia-tls.so.620.85.02"
+        own.write_bytes(b"user's file")
+
+        old_core.unlink()
+        old_allocator.unlink()
+        new_core, new_allocator = install("620.85.02")
+        self.library(own.name)
+        self.env = dict(start)
+        self.configure()
+        self.assertEqual(Path(self.env["LD_LIBRARY_PATH"].split(":")[0]), cache)
+        self.assertEqual((cache / "libnvidia-allocator.so.1").resolve(), new_allocator)
+        self.assertEqual(gbm.resolve(), new_allocator)
+        self.assertEqual((cache / new_core.name).resolve(), new_core)
+        self.assertEqual([p.name for p in cache.iterdir() if not p.exists()], [])
+        self.assertFalse(own.is_symlink())
+        self.assertEqual(own.read_bytes(), b"user's file")
 
     def nvidia_host(self):
         driver = self.library("libGLX_nvidia.so.580.1")

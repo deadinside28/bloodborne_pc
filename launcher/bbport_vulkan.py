@@ -63,6 +63,23 @@ def host_nvidia(manifest_dirs, library_dirs):
     return None
 
 
+def link(path, target):
+    """Point a cache link at target. The cache keeps its key while the ICD's resolved path and
+    mtime stay the same, so a link can outlive the library it pointed to (#471): one that names
+    another target is replaced, by a rename, so that a start running at the same time never
+    finds the name missing. A regular file is not the launcher's and stays."""
+    try:
+        path.symlink_to(target)
+        return
+    except FileExistsError:
+        if not path.is_symlink() or os.readlink(path) == str(target):
+            return
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.unlink(missing_ok=True)
+    temporary.symlink_to(target)
+    temporary.replace(path)
+
+
 def configure(env, manifest_dirs=MANIFEST_DIRS, library_dirs=LIBRARY_DIRS,
               egl_dirs=EGL_VENDOR_DIRS):
     # Steam's Game Mode starts non-Steam shortcuts in pressure-vessel, which sets these to its
@@ -121,11 +138,11 @@ def configure(env, manifest_dirs=MANIFEST_DIRS, library_dirs=LIBRARY_DIRS,
         if source.name in names or not elf64(source):
             continue
         names.add(source.name)
-        link = libraries / source.name
-        try:
-            link.symlink_to(source.resolve())
-        except FileExistsError:
-            pass
+        link(libraries / source.name, source.resolve())
+    # Links to libraries that are gone (the previous driver's versioned names) go too.
+    for entry in libraries.iterdir():
+        if entry.name not in names and entry.is_symlink() and not entry.exists():
+            entry.unlink(missing_ok=True)
     # Keep the manifest's API/architecture metadata, replace its library path.
     data["ICD"]["library_path"] = str(libraries / driver.name)
     manifest = cache / "nvidia_icd.json"
@@ -154,10 +171,7 @@ def configure(env, manifest_dirs=MANIFEST_DIRS, library_dirs=LIBRARY_DIRS,
         if backend:
             gbm = cache / "gbm"
             gbm.mkdir(exist_ok=True)
-            try:
-                (gbm / backend.name).symlink_to(backend.resolve())
-            except FileExistsError:
-                pass
+            link(gbm / backend.name, backend.resolve())
             env["GBM_BACKENDS_PATH"] = f"{gbm}:/run/opengl-driver/lib/gbm"
     return f"Vulkan: host NVIDIA driver {driver}; bundled AMD/Intel also available"
 
