@@ -196,6 +196,8 @@ DEFAULTS = {
     # The GPU by its Vulkan name ("" = the port's choice: a discrete one first).
     "gpu": "",
     "skip_network_choice": True,
+    # The window closes once the game exits without an error (#399).
+    "close_after_game": False,
     "fps_mode": "uncap",
     "fps_limit": 0,
     "draw_pipe": "",
@@ -414,6 +416,13 @@ def online_module(pool="seamless"):
         return Path(forced).is_file()
     name = "libbbnet20.so"
     return (PORT_DIR / ("bin" if PACKAGED else "out") / "gpu" / name).is_file()
+
+
+def closes_after_game(enabled, status, stopped):
+    """Whether the launcher's window closes now that the game is over (close_after_game, #399):
+    after an exit without an error only. A crash leaves the window with its log, and a game
+    stopped from the window leaves the player where they pressed the button."""
+    return bool(enabled) and status == 0 and not stopped
 
 
 def game_environment(s):

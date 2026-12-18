@@ -450,6 +450,10 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
             subtitle=tr("Игра сразу открывает главное меню в режиме вне сети (патч игры)"),
             active=self.settings.get("skip_network_choice", True))
         game.add(self.skip_network_row)
+        self.close_after_game_row = Adw.SwitchRow(
+            title=tr("Закрывать лаунчер после выхода из игры"),
+            active=self.settings.get("close_after_game", False))
+        game.add(self.close_after_game_row)
         sec["effects"].add(effects)
 
         frames = Adw.PreferencesGroup(title=tr("Частота кадров"))
@@ -510,7 +514,8 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         rows = {
             "game_dir": self.game_row, "user_dir": self.user_row, "language": self.language_row,
             "game_text_language": self.text_language_row, "game_voice_language": self.voice_language_row,
-            "skip_network_choice": self.skip_network_row, "display": self.display_row,
+            "skip_network_choice": self.skip_network_row,
+            "close_after_game": self.close_after_game_row, "display": self.display_row,
             "fullscreen": self.fullscreen_row, "aspect_ratio": self.aspect_row,
             "output_res": self.output_row, "present_mode": self.present_row, "hdr": self.hdr_row,
             "upscaler": self.upscaler_row, "preset": self.preset_row, "anti_aliasing": self.aa_row,
@@ -832,6 +837,7 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         s["display"] = combo_value(self.display_row)
         s["gpu"] = combo_value(self.gpu_row)
         s["skip_network_choice"] = self.skip_network_row.get_active()
+        s["close_after_game"] = self.close_after_game_row.get_active()
         s["language"] = combo_value(self.language_row)
         s["fullscreen"] = self.fullscreen_row.get_active()
         s["present_mode"] = combo_value(self.present_row)
@@ -951,6 +957,7 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         except GLib.Error as error:
             self.toasts.add_toast(Adw.Toast(title=tr("Не удалось запустить: {}").format(error.message)))
             return
+        self.stopped = False
         self.stream = Gio.DataInputStream.new(self.process.get_stdout_pipe())
         self.read_line()
         self.process.wait_async(None, self.on_exit)
@@ -973,6 +980,7 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
     def stop_game(self):
         if not self.process:
             return
+        self.stopped = True
         pid = int(self.process.get_identifier())
         try:
             os.killpg(pid, signal.SIGTERM)
@@ -999,6 +1007,8 @@ class LauncherWindow(ContentPages, OnlinePage, TrophiesPage, LogPage, UpscalerFi
         self.update_game_status()
         self.refresh_trophies()  # what this session unlocked, and the names once decrypted
         self.append_log(tr("\n— игра завершилась (код {}) —\n").format(status))
+        if closes_after_game(self.close_after_game_row.get_active(), status, self.stopped):
+            self.close()
 
     def on_close(self, _window):
         self.store()

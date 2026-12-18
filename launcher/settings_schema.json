@@ -211,6 +211,36 @@
      }
     },
     {
+     "key": "close_after_game",
+     "type": "bool",
+     "store": "settings",
+     "default": false,
+     "title": {
+      "ru": "Закрывать лаунчер после выхода из игры",
+      "en": "Close the launcher when the game exits",
+      "pt_BR": "Fechar o launcher ao sair do jogo",
+      "zh_CN": "退出游戏后关闭启动器",
+      "fr_FR": "Fermer le lanceur à la sortie du jeu"
+     },
+     "description": {
+      "ru": "Если игра завершилась без ошибки (код 0). После сбоя окно с журналом остаётся.",
+      "en": "When the game exits without an error (code 0). After a crash the window stays, with the log.",
+      "pt_BR": "Quando o jogo termina sem erro (código 0). Após uma falha, a janela permanece com o log.",
+      "zh_CN": "仅在游戏正常退出（代码 0）时关闭。崩溃后窗口会保留并显示日志。",
+      "fr_FR": "Quand le jeu se termine sans erreur (code 0). Après un plantage, la fenêtre reste avec le journal."
+     },
+     "platforms": [
+      "linux"
+     ],
+     "group": {
+      "ru": "Запуск",
+      "en": "Start",
+      "pt_BR": "Início",
+      "zh_CN": "启动",
+      "fr_FR": "Démarrage"
+     }
+    },
+    {
      "key": "shortcut",
      "type": "special",
      "platforms": [
