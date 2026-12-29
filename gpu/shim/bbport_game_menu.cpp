@@ -629,6 +629,8 @@ AddFn add_original = nullptr;
 AddExitFn add_exit_original = nullptr;
 std::atomic<const void*> screen_sound_text{nullptr};
 std::atomic<const void*> exit_game_text{nullptr};
+/// The menu whose Exit Game row was just added: the port's Exit to desktop goes in with its next row.
+std::atomic<void*> exit_menu{nullptr};
 
 const char16_t* PS4_SYSV_ABI LookupHook(void* repository, u32 table, u32 category, u32 id) {
     if (OurText(id)) {
@@ -726,6 +728,9 @@ void AddItem(void* menu, u32 name, u32 help, void* factory) {
 }
 
 void* PS4_SYSV_ABI AddHook(void* menu, void* pair, void* function, void* out) {
+    if (void* expected = menu; exit_menu.compare_exchange_strong(expected, nullptr)) {
+        AddItem(menu, exit_name, exit_help, reinterpret_cast<void*>(&QuitFactory));
+    }
     void* result = add_original(menu, pair, function, out);
     const void* name = *reinterpret_cast<const void* const*>(pair);
     if (const void* screen_sound = screen_sound_text.load(); screen_sound && name == screen_sound) {
@@ -736,8 +741,11 @@ void* PS4_SYSV_ABI AddHook(void* menu, void* pair, void* function, void* out) {
     return result;
 }
 
-/// Exit Game is built by its own function (not AddPageItem): after it adds the row to `menu`,
-/// the port's quit goes into the same list, right after it (#388).
+/// Exit Game is built by its own function (not AddPageItem). The port's quit follows it (#388),
+/// but goes into the list with the next row (Language, AddHook): the System menu builder takes the
+/// last row back off right after Exit Game when no game is running (0x1bb4375-0x1bb440a, the title
+/// screen), and Language off in a running game; a row added here was the one taken off the title
+/// screen's menu, which kept the game's Exit Game there instead.
 void* PS4_SYSV_ABI AddExitHook(void* menu, void* pair, void* function, u64 arg) {
     void* result = add_exit_original(menu, pair, function, arg);
     const void* name = *reinterpret_cast<const void* const*>(pair);
@@ -746,7 +754,7 @@ void* PS4_SYSV_ABI AddExitHook(void* menu, void* pair, void* function, u64 arg) 
         if (!told.exchange(true)) {
             std::printf("Game menu: the port's Exit to desktop follows Exit Game\n");
         }
-        AddItem(menu, exit_name, exit_help, reinterpret_cast<void*>(&QuitFactory));
+        exit_menu = result;
     }
     return result;
 }
