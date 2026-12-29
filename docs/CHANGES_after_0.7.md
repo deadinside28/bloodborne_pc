@@ -136,7 +136,9 @@ Changes in the source tree since [0.7](https://github.com/deadinside28/bloodborn
   "Update folder (optional)" field in all five languages (#397).
 - **Exit to desktop after Exit Game**: the port's row now follows the game's Exit Game in the System
   tab (the title screen's too) instead of after Environment; Display and Effects stay after
-  Environment (#388).
+  Environment (#388). On the title screen, where the game leaves its Exit Game out, the port's row
+  is in its place before Language; it was missing there, and the game's Exit Game showed instead,
+  whose Yes only went back to the title menu.
 - **Launcher language**: the Windows launcher starts in English and then applies the saved choice
   or the Windows UI language, so no Russian is shown before the choice; the field is
   Game → Launcher language (#395).
