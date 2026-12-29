@@ -975,7 +975,7 @@ private:
     Sirit::Id exit_label_ = {};
     Sirit::Id scope_subgroup_ = {};
     Sirit::Id subgroup_lane_var_ = {};
-    u32 user_data_binding_ = 65535;
+    u32 user_data_binding_ = ::Shader::AbiV2::UserDataBindingFragment;
     /// The Shader::AbiV2 stage slot of this module (set from `stage_`): its resource,
     /// constant-table and buffer-offset bindings must not alias another stage's in Set 0.
     u32 binding_slot_ = ::Shader::AbiV2::StageSlotFragment;

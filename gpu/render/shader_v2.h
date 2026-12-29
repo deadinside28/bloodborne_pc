@@ -458,13 +458,15 @@ struct DescriptorBinding {
     bool has_ready_spec_key = false;
 };
 
-inline constexpr u32 UserDataBindingVertex = 65534;
-inline constexpr u32 UserDataBindingFragment = 65535;
-/// The tessellation and geometry stages of a multi-stage pipeline bind their flat user-data
-/// records at these, so one draw's four stages never share the descriptor.
-inline constexpr u32 UserDataBindingTessellationControl = 65533;
-inline constexpr u32 UserDataBindingTessellationEval = 65532;
-inline constexpr u32 UserDataBindingGeometry = 65531;
+// Each stage's flat user-data record, so one draw's stages never share the descriptor
+// (shader/abi_v2/bindings.h).
+inline constexpr u32 UserDataBindingVertex = ::Shader::AbiV2::UserDataBindingVertex;
+inline constexpr u32 UserDataBindingFragment = ::Shader::AbiV2::UserDataBindingFragment;
+inline constexpr u32 UserDataBindingTessellationControl =
+    ::Shader::AbiV2::UserDataBindingTessellationControl;
+inline constexpr u32 UserDataBindingTessellationEval =
+    ::Shader::AbiV2::UserDataBindingTessellationEval;
+inline constexpr u32 UserDataBindingGeometry = ::Shader::AbiV2::UserDataBindingGeometry;
 
 /// The user-data binding of a software stage (u32(Shader::SwStage)); the vertex stage has its
 /// own because both stages of a draw bind different records at the same time.

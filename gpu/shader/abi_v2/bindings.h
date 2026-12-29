@@ -66,6 +66,19 @@ static_assert(BdaPageTableBinding >= 512,
 static_assert(BdaPageTableBinding < ConstantTableBindingBase,
               "the page table must stay below the constant-table range");
 
+/// Each software stage's flat user-data record (a storage buffer; one binding per stage, so one
+/// draw's stages never share it), after the page table and below the constant tables. Not near
+/// 65535: a driver sizes a set layout by its highest binding (65536 entries there), and Mesa's
+/// ANV hashes a layout's bindings with a 16-bit counter, which never ends at 65536 (the first
+/// v2 compute pipeline hung its device thread on every Intel GPU).
+inline constexpr u32 UserDataBindingFragment = BdaPageTableBinding + 1; // compute too
+inline constexpr u32 UserDataBindingVertex = BdaPageTableBinding + 2;
+inline constexpr u32 UserDataBindingTessellationControl = BdaPageTableBinding + 3;
+inline constexpr u32 UserDataBindingTessellationEval = BdaPageTableBinding + 4;
+inline constexpr u32 UserDataBindingGeometry = BdaPageTableBinding + 5;
+static_assert(UserDataBindingGeometry < ConstantTableBindingBase,
+              "the user-data records must stay below the constant-table range");
+
 [[nodiscard]] constexpr u32 ConstantTableBinding(bool vertex, u32 root) {
     return ConstantTableBindingBase + (vertex ? ConstantTableBindingStride : 0u) + root;
 }

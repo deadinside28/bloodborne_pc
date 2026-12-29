@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // bbport translator v2, step 5: resource declarations. The temporary ABI v2 layout is set 0 and
 // binding = plan slot for every buffer, image and sampler. SGPR entry values come from a
-// storage buffer at the reserved binding 65535; it is not a plan resource and only stands in for
+// storage buffer at the stage's user-data binding (AbiV2::UserDataBinding*); it is not a plan
+// resource and only stands in for
 // the draw-time user-data record until step 6 writes the real table.
 #include "shader/abi_v2/bindings.h"
 #include "shader/abi_v2/bindless.h"

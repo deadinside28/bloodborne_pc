@@ -1049,7 +1049,7 @@ struct BindlessInfo {
                             u32 subgroup_size = 0, const ComputeInfo* compute = nullptr,
                             const GeometryInfo* geometry = nullptr,
                             const TessellationInfo* tess = nullptr,
-                            u32 user_data_binding = 65535,
+                            u32 user_data_binding = ::Shader::AbiV2::UserDataBindingFragment,
                             const VertexStageInfo* vertex = nullptr,
                             const FragmentStageInfo* fragment = nullptr,
                             u32 user_data_mask = 0, bool user_data_vertex = false,
