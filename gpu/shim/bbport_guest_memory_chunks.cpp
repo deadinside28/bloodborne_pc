@@ -248,6 +248,12 @@ bool RegisterImported(u64 phys, u64 size, void* pointer) {
         }
     } else {
         const auto t0 = std::chrono::steady_clock::now();
+#ifdef MADV_POPULATE_WRITE
+        // Linux 7.3's xe driver pins pages a host import has to fault in itself in time
+        // quadratic in the import's size (Arc B390: 512 MiB took 55 s); pages already there
+        // import at once. The import pins them anyway, so this costs no memory.
+        (void)madvise(pointer, size, MADV_POPULATE_WRITE);
+#endif
         imported = ImportHost(pointer, size, buffer, memory, error);
         if (size >= (u64{64} << 20)) {
             std::printf("Guest memory: host import of %llu MiB took %.1f ms\n", (unsigned long long)(size >> 20),

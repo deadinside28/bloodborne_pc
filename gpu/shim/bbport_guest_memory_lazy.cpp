@@ -122,6 +122,12 @@ bool ImportRange(u64 start, u64 size) {
         }
     } else {
         void* pointer = runtime_memory_backing_pointer(start);
+#ifdef MADV_POPULATE_WRITE
+        // Faulted in before the import, as whole chunks are (bbport_guest_memory_chunks.cpp).
+        if (pointer) {
+            (void)madvise(pointer, size, MADV_POPULATE_WRITE);
+        }
+#endif
         ok = pointer && ImportHost(pointer, size, buffer, memory, error);
     }
     if (!ok) {
