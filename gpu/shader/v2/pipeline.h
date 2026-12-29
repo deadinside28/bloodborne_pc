@@ -67,7 +67,7 @@ struct TranslateOptions {
     const Spirv::VertexExportMap* exports = nullptr;
     u32 subgroup_size = 0;
     const Spirv::ComputeInfo* compute = nullptr;
-    u32 user_data_binding = 65535;
+    u32 user_data_binding = ::Shader::AbiV2::UserDataBindingFragment;
     const Plan::BufferFormatFetcher* formats = nullptr;
     const Spirv::GeometryInfo* geometry = nullptr;
     const Spirv::VertexStageInfo* vertex = nullptr;
@@ -153,7 +153,8 @@ struct Translation {
 [[nodiscard]] inline Translation
 Translate(std::span<const u32> code, Spirv::Stage stage,
           const Spirv::VertexExportMap* exports = nullptr, u32 subgroup_size = 0,
-          const Spirv::ComputeInfo* compute = nullptr, u32 user_data_binding = 65535,
+          const Spirv::ComputeInfo* compute = nullptr,
+          u32 user_data_binding = ::Shader::AbiV2::UserDataBindingFragment,
           const Plan::BufferFormatFetcher* formats = nullptr,
           const Spirv::GeometryInfo* geometry = nullptr,
           const Spirv::VertexStageInfo* vertex = nullptr,
