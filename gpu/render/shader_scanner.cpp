@@ -328,9 +328,17 @@ bool ShaderScanner::HasValidWarmCache(const PrecompileOptions& options) {
     return GplSpirvCache::IsHeaderValid(spirv_cache_path, cache_key);
 }
 
+PrecompileProgress& ShaderScanner::Progress() {
+    static PrecompileProgress progress;
+    return progress;
+}
+
 PrecompileStats ShaderScanner::RunStartupPrecompile(const PrecompileOptions& options) {
     PrecompileStats stats{};
     const auto t_start = std::chrono::steady_clock::now();
+    PrecompileProgress& progress = Progress();
+    progress.total.store(0, std::memory_order_relaxed);
+    progress.done.store(0, std::memory_order_relaxed);
 
     if (StopRequested(options)) {
         stats.stopped = true;
@@ -391,6 +399,10 @@ PrecompileStats ShaderScanner::RunStartupPrecompile(const PrecompileOptions& opt
             std::atomic<u64> pre_raster_compiled{0};
             std::atomic<u64> fragment_shader_compiled{0};
             std::atomic<bool> stopped{false};
+            // A new driver build has none of these in its own cache: each is a full compile then
+            // (5,671 took 26 minutes on an Arc B390 after a Mesa update); the startup screen
+            // counts them.
+            progress.total.store(cached_spirv.size(), std::memory_order_relaxed);
 
             auto warm_worker = [&] {
                 for (;;) {
@@ -416,6 +428,7 @@ PrecompileStats ShaderScanner::RunStartupPrecompile(const PrecompileOptions& opt
                             fragment_shader_compiled.fetch_add(1, std::memory_order_relaxed);
                         }
                     }
+                    progress.done.fetch_add(1, std::memory_order_relaxed);
                 }
             };
 
@@ -471,6 +484,7 @@ PrecompileStats ShaderScanner::RunStartupPrecompile(const PrecompileOptions& opt
         collector.programs.resize(max_programs);
     }
     stats.programs_scanned = collector.programs.size();
+    progress.total.store(collector.programs.size(), std::memory_order_relaxed);
 
     if (collector.programs.empty() || StopRequested(options)) {
         stats.stopped = StopRequested(options);
@@ -507,6 +521,7 @@ PrecompileStats ShaderScanner::RunStartupPrecompile(const PrecompileOptions& opt
     std::vector<GplSpirvCacheEntry> collected_spirv;
 
     auto maybe_print_progress = [&](u64 done) {
+        progress.done.fetch_add(1, std::memory_order_relaxed); // once per program, as `done`
         const auto now = std::chrono::steady_clock::now();
         std::unique_lock lock{progress_mutex, std::try_to_lock};
         if (!lock.owns_lock()) {

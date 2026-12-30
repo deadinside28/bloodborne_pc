@@ -104,6 +104,11 @@ public:
         return texture_cache;
     }
 
+    /// The startup precompile the constructor left for the presenter (BbStartupScreen on).
+    void RunDeferredPrecompile() {
+        pipeline_cache.RunDeferredPrecompile();
+    }
+
     void Draw(bool is_indexed, u32 index_offset = 0, const PreparedDraw* prepared = nullptr);
 
     /// bbport: draw preparation workers (vk_draw_prep.h), fed and consumed by Liverpool.

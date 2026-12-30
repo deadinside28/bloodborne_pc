@@ -2,6 +2,12 @@
 
 Changes in the source tree since [0.7](https://github.com/deadinside28/bloodborne_pc/releases/tag/0.7), for the next release.
 
+- **Startup screen while shaders compile**: the first start after an install or a driver update
+  compiles every pipeline library before the game draws anything (26 minutes of black window on
+  an Intel Arc B390 after a Mesa update). A progress screen now shows meanwhile: "The Bell Road"
+  art, the count and share of shaders done, the time left and a bar. It comes up only when the
+  precompile is still running after 1.5 s, so a warm start never shows it. `BB_STARTUP_SCREEN=0`
+  keeps the black window; `BB_STARTUP_SCREEN_TEST=N` shows it with made-up progress for N seconds.
 - **`upscaler=none`: level data no longer stuck in system memory**: the layer's copy budget,
   the mirror-free budget and the VRAM-retry wait now count presented frames instead of the
   display pass counter, which stood still without an upscaler: a level's data was promoted once

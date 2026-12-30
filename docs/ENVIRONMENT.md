@@ -7,7 +7,7 @@ at its start (`Environment:` in the log) and warns about `BB_*` names it does no
 `=1: ...` / `=0: ...` / `=N: ...` say what that value does; `set: ...` means any value
 turns it on (even `0`).
 
-## Settings (89)
+## Settings (90)
 
 What players and the launchers set. The menu, bbport.ini and the launcher write most of them; set one by hand to override them.
 
@@ -93,6 +93,7 @@ What players and the launchers set. The menu, bbport.ini and the launcher write 
 | `BB_SHADNET_WEBAPI` | the shadNet web API server |
 | `BB_SKIP_CPU_CHECK` | =1: skip the check of the CPU's bsr/bsf behaviour before the game starts |
 | `BB_SKIP_GAME_CHECK` | =1: start with game files that did not pass the check |
+| `BB_STARTUP_SCREEN` | =0: a black window instead of the progress screen while shaders compile at the first start after an install or a driver update |
 | `BB_TEXTURE_QUALITY` | texture quality over bbport.ini's texture_quality |
 | `BB_THD_ONLINE_ID` | The Hunter's Dream online name (the launcher's) |
 | `BB_THD_TOKEN` | The Hunter's Dream account token (the launcher's) |
@@ -455,7 +456,7 @@ Defaults to change on a machine where they misbehave, workarounds, and switches 
 | `BB_VULKANINFO` | path of vulkaninfo for the launcher |
 | `BB_WORK_RETIRED` | =0: the recording thread and fences do not wait for retired work |
 
-## Diagnostics (348)
+## Diagnostics (349)
 
 Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame time; none is meant for playing.
 
@@ -736,6 +737,7 @@ Logs, dumps, traces, probes and experiments, for finding bugs. Most cost frame t
 | `BB_SPEC_MATCH_CHECK` | set: the built specialization must find the same one |
 | `BB_STALL_REPORT` | =0: no report when the queues stop making progress |
 | `BB_STALL_THREADS` | =0: a stall report covers the command thread only |
+| `BB_STARTUP_SCREEN_TEST` | =N: the startup progress screen with made-up progress for N seconds before the real precompile (checks, screenshots) |
 | `BB_STREAM_STATS` | =1: what a frame streams |
 | `BB_TAA_DIAGNOSTICS` | set: TAA diagnostic image dumps |
 | `BB_TEST_VPAD` | =1 (tests): a virtual Xbox-like gamepad |

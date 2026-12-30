@@ -11,4 +11,6 @@ The online module (gpu/bbnet20) keeps shadPS4 v0.20.0's network, NP and shadNet 
 (bbnet20/vendor/shadps4, SHADNET-PORT.md).
 
 Third-party libraries in third_party/: sirit (SPIR-V emitter), gcn (AMD GCN headers), half,
-httplib, imgui, fonts, amd-fsr1 (FidelityFX headers used by shaders), fsr-vulkan.
+httplib, imgui, fonts (DejaVu; IM FELL English and Crimson Text under the SIL Open Font License
+1.1 for the startup screen), stb (stb_image.h v2.34, public domain or MIT: its JPEG decoder for
+the startup screen), amd-fsr1 (FidelityFX headers used by shaders), fsr-vulkan.

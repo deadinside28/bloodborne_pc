@@ -270,6 +270,17 @@ target_compile_definitions(bbgpu PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES
     BB_FONT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/DejaVuSans.ttf")
 set_source_files_properties(shim/bbport_overlay.cpp PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/DejaVuSans.ttf")
+# The startup precompile's progress screen: its art (assets/startup_screen), two OFL typefaces
+# (third_party/fonts) and stb_image's JPEG decoder (third_party/stb, public domain), embedded.
+set(BB_STARTUP_ART "${CMAKE_CURRENT_SOURCE_DIR}/assets/startup_screen/bell-road-1920x1200.jpg")
+set(BB_STARTUP_DISPLAY_FONT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/IMFeENrm28P.ttf")
+set(BB_STARTUP_SERIF_FONT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/CrimsonText-SemiBold.ttf")
+target_compile_definitions(bbgpu PRIVATE BB_STARTUP_ART_PATH="${BB_STARTUP_ART}"
+    BB_STARTUP_DISPLAY_FONT_PATH="${BB_STARTUP_DISPLAY_FONT}"
+    BB_STARTUP_SERIF_FONT_PATH="${BB_STARTUP_SERIF_FONT}")
+set_source_files_properties(shim/bbport_startup_screen.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb"
+    OBJECT_DEPENDS "${BB_STARTUP_ART};${BB_STARTUP_DISPLAY_FONT};${BB_STARTUP_SERIF_FONT}")
 target_include_directories(bbgpu PRIVATE . shim layer games cp ${SHADER_INCLUDE} third_party/gcn/include third_party/half/include)
 if (WIN32)
     target_include_directories(bbgpu PUBLIC platform/win32/include)

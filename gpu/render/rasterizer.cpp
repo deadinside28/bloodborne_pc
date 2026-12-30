@@ -9,6 +9,7 @@
 #include <string>
 #include <filesystem>
 #include "render/raster_internal.h"
+#include "bbport_startup_screen.h"
 #include "render/bindless.h"
 #include "render/shader_v2.h"
 #include "render/shader_v2_verify.h"
@@ -67,7 +68,9 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
     // Object motion first: it fixes the buffer addresses the motion shader variants embed.
     v2_jitter_shader = std::make_unique<V2JitterShader>(instance);
     object_motion = std::make_unique<ObjectMotion>(instance, scheduler);
-    pipeline_cache.Preload();
+    // With the startup screen, the precompile waits for the presenter: it cannot show anything
+    // before the rasterizer exists.
+    pipeline_cache.Preload(BbStartupScreen::Enabled());
     camera_motion = std::make_unique<CameraMotion>(instance, scheduler, texture_cache, runtime);
     camera_motion->SetObjectMotion(object_motion.get());
     upscaler = std::make_unique<TemporalUpscaler>(instance, scheduler, texture_cache, runtime,
