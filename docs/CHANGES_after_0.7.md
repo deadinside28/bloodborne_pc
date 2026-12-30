@@ -2,6 +2,13 @@
 
 Changes in the source tree since [0.7](https://github.com/deadinside28/bloodborne_pc/releases/tag/0.7), for the next release.
 
+- **Texture bindings: no stale images after an image is freed (character creation crash)**: the
+  range generations that validate the v2 binder's texture memos were only kept up to date with
+  `BB_SHADER_V2` set explicitly; since v2 became the default with the variable unset, they never
+  moved, and a memo could hand out an image slot that a new, smaller image had taken. Changing
+  the character's sex from female back to male hit `Assertion Failed! (index < parts.size())
+  [image.cpp:576]` every time (a 32x32 texture bound with a 13-level view). The generations
+  follow the default now.
 - **`upscaler=none`: level data no longer stuck in system memory**: the layer's copy budget,
   the mirror-free budget and the VRAM-retry wait now count presented frames instead of the
   display pass counter, which stood still without an upscaler: a level's data was promoted once
