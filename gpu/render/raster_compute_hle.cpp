@@ -6,6 +6,7 @@
 // images live in their own Vulkan memory, not in the buffers the shader would write).
 
 #include "render/raster_internal.h"
+#include "render/v2_ready.h"
 #include "shim/bb_env.h"
 #include "bbport_clear_format.h"
 
@@ -177,6 +178,11 @@ bool Rasterizer::IsComputeImageCopy(const Pipeline* pipeline, bool dry_run) {
     if (!scene_targets->CopyProxy(src_id, dst_id)) {
         runtime.CopyColorAndDepth(&src, &dst);
     }
+    // Ready draws sample the destination through the bindless view published for it: it is
+    // published again before they read it, as a resolve's destination is (Resolve). After a proxy
+    // copy that republication is also what resolves the proxy into the native image; without it
+    // they read the stale native image (black G-buffer copies with a reduced preset).
+    V2Ready::NoteWrittenTarget(dst_id);
     // Before: the shader ran (5 times a frame over the light shafts), writing 2.3 MiB into the
     // game's memory each time (in place: those blocks are dynamic), the target then uploaded
     // from there again: 3.4 ms of GPU time a frame with BB_GUEST_UNCACHED on an RX 7800 XT.

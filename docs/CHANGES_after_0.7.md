@@ -2,6 +2,14 @@
 
 Changes in the source tree since [0.7](https://github.com/deadinside28/bloodborne_pc/releases/tag/0.7), for the next release.
 
+- **Presets chosen in the game no longer turn the picture almost black**: over the startup patch a
+  preset below the launch one is drawn through scene proxies, and the game's compute copies of two
+  G-buffer targets (and of its RGBA16F scene) went from proxy to proxy. The v2 Ready draws that read
+  the copies sample the bindless view published for the native image, which was never published
+  again, so they read the stale native image: with any upscaler at Quality or below picked in the
+  menu the scene was almost black (mean brightness 0.5 of 255 against 67 at Native AA, Intel Arc
+  B390). A copy's destination is now noted as a written target, as a resolve's is, so it is
+  published again and its proxy resolved before those draws.
 - **`upscaler=none`: level data no longer stuck in system memory**: the layer's copy budget,
   the mirror-free budget and the VRAM-retry wait now count presented frames instead of the
   display pass counter, which stood still without an upscaler: a level's data was promoted once
