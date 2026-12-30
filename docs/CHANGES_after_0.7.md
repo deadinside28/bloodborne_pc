@@ -2,6 +2,14 @@
 
 Changes in the source tree since [0.7](https://github.com/deadinside28/bloodborne_pc/releases/tag/0.7), for the next release.
 
+- **No more magenta or washed-out frames after switching presets in the game**: the v2 binder
+  samples a scene proxy through a bindless slot keyed by the view's handle, and a resolution change
+  destroyed the proxies without freeing their slots. A new proxy view created at a handle the driver
+  handed out again got the old slot back without its descriptor being rewritten, so draws sampled
+  the destroyed image: after Performance → Ultra Performance (or Ultra Performance → Performance)
+  the frame stayed magenta, white, green or lost its fog until the next preset change (Intel Arc
+  B390). The proxies' slots are now released before they are destroyed, on a resolution change and
+  in the stale-entry cleanup, and so are the UI mirror views when the UI target is recreated.
 - **`upscaler=none`: level data no longer stuck in system memory**: the layer's copy budget,
   the mirror-free budget and the VRAM-retry wait now count presented frames instead of the
   display pass counter, which stood still without an upscaler: a level's data was promoted once
