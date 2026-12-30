@@ -9,6 +9,7 @@
 #include <string>
 #include "vulkan/instance.h"
 #include "render/runtime.h"
+#include "render/bindless.h"
 #include "render/scheduler.h"
 #include "vulkan/shader_module.h"
 #include "textures/texture_cache.h"
@@ -142,10 +143,17 @@ SceneResolution::Size SceneTargets::ShaderSceneSize() const {
     return {u32(std::lround(double(size.width) * base.width / native.width)),
             u32(std::lround(double(size.height) * base.height / native.height))};
 }
+// The v2 binder samples a proxy through a bindless slot keyed by the view handle. A slot that
+// outlives its view keeps naming the destroyed image, and a new view created at the same
+// handle would be given that slot again without its descriptor being rewritten.
+void SceneTargets::ReleaseBindless(const Entry& e) {
+    for (const auto& [info, view] : e.views) Bindless::ReleaseExternalView(*view);
+}
 bool SceneTargets::SetSize(SceneResolution::Size next) {
     if (next == size) return false;
     ResolveAll();
     scheduler.Finish();
+    for (const auto& [key, entry] : entries) ReleaseBindless(*entry);
     entries.clear(); // no command buffer can still reference these images/views
     tracked.clear();
     ++generation;
@@ -177,7 +185,10 @@ void SceneTargets::CleanupStaleEntries() {
     if (!to_remove.empty()) {
         scheduler.Finish(); // no command buffer can reference these views
         for (u64 key : to_remove) {
-            entries.erase(key);
+            if (const auto it = entries.find(key); it != entries.end()) {
+                ReleaseBindless(*it->second);
+                entries.erase(it);
+            }
         }
         // Clear recent cache since some entries may be deleted
         recent = {};

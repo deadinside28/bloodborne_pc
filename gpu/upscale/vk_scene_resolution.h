@@ -113,6 +113,8 @@ private:
     }
     Entry& Get(VideoCore::ImageId, u32 level = 0);
     vk::ImageView View(Entry&, const VideoCore::Image&, const VideoCore::ImageViewInfo&);
+    /// Frees the bindless slots of the entry's views; call before the views are destroyed.
+    static void ReleaseBindless(const Entry&);
     void Copy(Entry&, VideoCore::Image&, bool to_native);
     /// CopyProxy of a depth proxy into a colour one (R32F): through this buffer, as Vulkan
     /// copies no image between depth and colour aspects.

@@ -47,6 +47,7 @@
 #include "vulkan/instance.h"
 #include "render/runtime.h"
 #include "render/scheduler.h"
+#include "render/bindless.h"
 #include "textures/texture_cache.h"
 #include "upscale/upscaler_internal.h"
 
@@ -65,6 +66,8 @@ void TemporalUpscaler::EnsureUiResources(u32 w, u32 h, vk::Format color, vk::For
     ui_width = w;
     ui_height = h;
     if (new_color) {
+        // RedirectSampled hands these views to the bindless binder (see SceneTargets).
+        for (const auto& mirror : ui_views) Bindless::ReleaseExternalView(*mirror.view);
         ui_views.clear();
         ui_view.reset();
         ui_storage_view.reset();
