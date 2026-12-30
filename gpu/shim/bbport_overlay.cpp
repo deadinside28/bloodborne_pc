@@ -27,6 +27,7 @@
 #include "bbport_guest_hooks.h"
 #include "bbport_frame_rate.h"
 #include "bbport_settings.h"
+#include "bbport_startup_screen.h"
 #include "imgui.h"
 #include "imgui_impl_vulkan.h"
 #include "imgui_internal.h" // RegisterUserTexture: the trophy icons
@@ -659,6 +660,29 @@ void ScriptedKeys() {
     }
 }
 
+/// The frame's ImGui draw data into `view`.
+void RecordDrawData(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
+    ImGui::Render();
+    const vk::RenderingAttachmentInfo attachment{
+        .imageView = view,
+        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eLoad,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+    };
+    cmdbuf.beginRendering(vk::RenderingInfo{
+        .renderArea = {{0, 0}, extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &attachment,
+    });
+    {
+        // Font atlas uploads submit to the graphics queue themselves.
+        std::scoped_lock submit_lock{Vulkan::Scheduler::submit_mutex};
+        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmdbuf);
+    }
+    cmdbuf.endRendering();
+}
+
 } // namespace
 
 void SetTextPrompt(bool active, const std::string& prompt, const std::string& text) {
@@ -694,6 +718,7 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     font_config.FontDataOwnedByAtlas = false;
     io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(bb_font_ttf),
                                    int(bb_font_ttf_end - bb_font_ttf), 18.0f, &font_config);
+    BbStartupScreen::AddFonts(io.Fonts);
 
     const vk::Instance vk_instance = instance.GetInstance();
     ImGui_ImplVulkan_LoadFunctions(
@@ -873,6 +898,9 @@ bool Visible() {
         l3r3_since = 0;
         open_requested = true;
     }
+    if (initialized && BbStartupScreen::Visible()) {
+        return true;
+    }
     const bool shader_progress = ShaderProgressShown();
     return initialized && (menu_open || open_requested || prompt_active || banner_active ||
                            trophy_active || BbSettings::Get().show_fps || shader_progress);
@@ -937,6 +965,12 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
 
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
+    if (BbStartupScreen::Visible()) {
+        // The startup precompile: its screen alone (the game has not started).
+        BbStartupScreen::Draw(io.DisplaySize.x, io.DisplaySize.y);
+        RecordDrawData(cmdbuf, view, extent);
+        return;
+    }
     if (OverlayTrace() && menu_open && (io.MouseClicked[0] || io.MouseReleased[0])) {
         const ImGuiContext& g = *ImGui::GetCurrentContext();
         std::printf("Overlay trace: ImGui left %s at %.0f,%.0f, display %.0fx%.0f, hovered id %#x, active id %#x\n",
@@ -971,26 +1005,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
                             IM_COL32(0, 0, 0, 170), 6.0f);
         draw->AddText(at, IM_COL32(230, 220, 200, 255), text.c_str());
     }
-    ImGui::Render();
-
-    const vk::RenderingAttachmentInfo attachment{
-        .imageView = view,
-        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-        .loadOp = vk::AttachmentLoadOp::eLoad,
-        .storeOp = vk::AttachmentStoreOp::eStore,
-    };
-    cmdbuf.beginRendering(vk::RenderingInfo{
-        .renderArea = {{0, 0}, extent},
-        .layerCount = 1,
-        .colorAttachmentCount = 1,
-        .pColorAttachments = &attachment,
-    });
-    {
-        // Font atlas uploads submit to the graphics queue themselves.
-        std::scoped_lock submit_lock{Vulkan::Scheduler::submit_mutex};
-        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmdbuf);
-    }
-    cmdbuf.endRendering();
+    RecordDrawData(cmdbuf, view, extent);
 }
 
 } // namespace BbOverlay

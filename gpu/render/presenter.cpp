@@ -15,6 +15,7 @@
 #include "bbport_frame_rate.h"
 #include "bbport_game_menu.h"
 #include "bbport_overlay.h"
+#include "bbport_startup_screen.h"
 #include "bbport_timeline.h"
 #include "bbport_toggles.h"
 #include "core/emulator_settings.h"
@@ -114,6 +115,10 @@ Presenter::Presenter(Frontend::WindowSDL& window_, BbCp::CommandProcessor* cp_)
     // Low latency (NVIDIA Reflex): the draw scheduler's submissions are the game's frames.
     LowLatency::Get().Initialize(instance);
     draw_scheduler.SetRendersFrames(true);
+    // The startup precompile, minutes long after a driver update: the startup screen shows its
+    // progress meanwhile (nothing else presents before the game runs).
+    BbStartupScreen::Run([this] { rasterizer->RunDeferredPrecompile(); },
+                         [this] { PresentImage(&blank_frame, {}, true); });
 }
 
 Presenter::~Presenter() {

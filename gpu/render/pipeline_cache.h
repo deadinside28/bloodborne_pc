@@ -221,11 +221,23 @@ public:
     ~PipelineCache();
 
     /// Preloads the pipeline cache on disk: after the object motion buffers exist (their
-    /// addresses decide whether cached motion shaders are valid).
-    void Preload() {
+    /// addresses decide whether cached motion shaders are valid). `precompile_later`: the startup
+    /// precompile and the recipe import wait for RunDeferredPrecompile (the presenter runs them
+    /// once it can show the startup screen).
+    void Preload(bool precompile_later = false) {
         WarmUp();
-        RunStartupGplPrecompile();
-        StartShaderImport();
+        precompile_pending = precompile_later;
+        if (!precompile_later) {
+            RunStartupGplPrecompile();
+            StartShaderImport();
+        }
+    }
+    /// What Preload(true) left; nothing otherwise.
+    void RunDeferredPrecompile() {
+        if (std::exchange(precompile_pending, false)) {
+            RunStartupGplPrecompile();
+            StartShaderImport();
+        }
     }
 
     [[nodiscard]] GplManager* Gpl() noexcept {
@@ -618,6 +630,7 @@ private:
     u64 gpl_scan_fingerprint = 0;
     std::atomic<bool> gpl_precompile_stop{false};
     std::jthread gpl_precompile_thread;
+    bool precompile_pending = false; ///< Preload(true) until RunDeferredPrecompile
     std::mutex gpl_flusher_mutex;
     std::condition_variable_any gpl_flusher_wake;
     std::jthread gpl_flusher_thread;

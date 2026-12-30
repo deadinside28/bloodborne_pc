@@ -56,6 +56,13 @@ struct PrecompileOptions {
     bool use_spirv_cache = true;
 };
 
+/// RunStartupPrecompile's progress (the startup screen reads it, any thread): entries done of
+/// `total` (programs scanned, or cached stages on a warm start; 0 until they are counted).
+struct PrecompileProgress {
+    std::atomic<u64> done{0};
+    std::atomic<u64> total{0};
+};
+
 struct PrecompileStats {
     bool ran = false;
     bool cache_hit = false;
@@ -91,6 +98,9 @@ public:
     /// Runs the full startup scan, V2FrontEndCache warmup, canonical + gpl_states.bin
     /// StageInfo compilation, and GPL library precompilation.
     [[nodiscard]] static PrecompileStats RunStartupPrecompile(const PrecompileOptions& options);
+
+    /// The latest RunStartupPrecompile's progress.
+    [[nodiscard]] static PrecompileProgress& Progress();
 };
 
 } // namespace Vulkan::ShaderV2
