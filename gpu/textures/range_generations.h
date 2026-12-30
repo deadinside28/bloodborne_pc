@@ -31,12 +31,13 @@ public:
     /// Ranges over more granules than this (huge images) take the registry-wide counter.
     static constexpr u64 MaxGranules = 64;
 
-    /// BB_SHADER_V2=on/verify: the modes whose binder keeps its memo in these generations.
+    /// BB_SHADER_V2 on (the default) or verify: the modes whose binder keeps its memos in these
+    /// generations. Read with its default applied: since v2 became the default with the variable
+    /// unset, the raw variable left the generations unbumped while the binder still trusted them.
     [[nodiscard]] static bool V2Active() {
         static const bool on = [] {
-            const char* mode = bb_env("BB_SHADER_V2");
-            return mode != nullptr &&
-                   (std::strcmp(mode, "on") == 0 || std::strcmp(mode, "verify") == 0);
+            const char* mode = bb_shader_v2_mode();
+            return std::strcmp(mode, "on") == 0 || std::strcmp(mode, "verify") == 0;
         }();
         return on;
     }
